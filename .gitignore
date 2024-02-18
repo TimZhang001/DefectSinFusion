@@ -9,6 +9,8 @@ old
 jobs_utils
 old-BACKUP_FOR_RELEASE
 main.ipynb
+outputs
+mvtec
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

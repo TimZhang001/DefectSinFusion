@@ -98,13 +98,15 @@ class Diffusion(LightningModule):
             x_recon.clamp_(-1., 1.)
 
         model_mean, posterior_variance, posterior_log_variance = self.q_posterior(x_start=x_recon, x_t=x, t=t)
-        return model_mean, posterior_variance, posterior_log_variance
+        return model_mean, posterior_variance, posterior_log_variance, x_recon
 
     @torch.no_grad()
     def p_sample(self, x, t, clip_denoised=True):
-        model_mean, _, model_log_variance = self.p_mean_variance(x=x, t=t, clip_denoised=clip_denoised)
-        noise = torch.randn_like(x) if t > 0 else torch.zeros_like(x)  # no noise when t == 0
-        return model_mean + noise * (0.5 * model_log_variance).exp()
+        model_mean, _, model_log_variance, x_recon = self.p_mean_variance(x=x, t=t, clip_denoised=clip_denoised)
+        noise  = torch.randn_like(x) if t > 0 else torch.zeros_like(x)  # no noise when t == 0
+        sample = model_mean + noise * (0.5 * model_log_variance).exp()
+        xstart = x_recon
+        return sample, xstart
 
     @torch.no_grad()
     def sample(self, image_size=(32, 32), batch_size=16, custom_initial_img=None, custom_timesteps=None):
@@ -129,9 +131,67 @@ class Diffusion(LightningModule):
         sample_shape = (batch_size, self.channels, image_size[0], image_size[1])
 
         timesteps = custom_timesteps or self.num_timesteps
-        img = custom_initial_img if custom_initial_img is not None else torch.randn(sample_shape, device=self.device)
+        if custom_initial_img is not None:
+            img = self.q_sample(custom_initial_img, timesteps)
+        else:
+            img = torch.randn(sample_shape, device=self.device)
+        
         for t in reversed(range(0, timesteps)):
-            img = self.p_sample(img, t)
+            img, _ = self.p_sample(img, t)
+        
+        return img
+    
+    @torch.no_grad()
+    def sample_painting(self, image_size=(32, 32), batch_size=16, gt_keep_img=None, gt_keep_mask=None, inpainting=False):
+        """
+        Sample an image from noise via the reverse diffusion process.
+        Args:
+            image_size (int or tuple(int, int)):
+                Spatial size of image to sample.
+            batch_size (int):
+                Amount of images to sample.
+            gt_keep_img (torch.tensor):
+                A non-default image to start the reverse process from. If this parameter is specified, both image_size
+                and batch_size parameters are ignored.
+                This can be used for denoising of partially noised images.
+            gt_keep_mask (torch.tensor):
+                A non-default diffusion timesteps parameter. If this parameter is specified, the reverse process is
+                iterated for this given number of steps. Otherwise, the timestep parameter configured in the constructor
+                is used.
+                This can be used for denoising of partially noised images.
+        """
+        image_size   = two_tuple(image_size)
+        sample_shape = (batch_size, self.channels, image_size[0], image_size[1])
+        img          = torch.randn(sample_shape, device=self.device)
+        x_start      = None
+
+        for t in reversed(range(0, self.num_timesteps)):
+            
+            # painting
+            if x_start is not None:
+                if gt_keep_img is not None and gt_keep_mask is not None:
+                    
+                    img_orig = self.q_sample(gt_keep_img, t)
+                    
+                    # debug show result
+                    debug_show0 = (gt_keep_img[0] + 1) * 0.5
+                    debug_show1 = (img_orig[0] + 1) * 0.5
+                    debug_show2 = (img[0] + 1) * 0.5
+
+                    # inpainting or outpainting
+                    if inpainting:
+                        img = gt_keep_mask * img + (1. - gt_keep_mask) * img_orig
+                    else:
+                        img = gt_keep_mask * img_orig + (1. - gt_keep_mask) * img
+
+                    debug_show3 = (img[0] + 1) * 0.5     
+
+                    # 写到本地
+                    
+            
+            # sampling
+            img, x_start = self.p_sample(img, t)    
+
         return img
 
     @torch.no_grad()

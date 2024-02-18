@@ -6,7 +6,7 @@ import torch
 from PIL import Image
 
 try:
-    import ipywidgets as widgets
+    #import ipywidgets as widgets
     from IPython.display import display
 
     __IMSHOW_ENABLED = True
@@ -26,6 +26,8 @@ def to_numpy(tensor, clone=True):
 
 
 def np2pt(arr):
+    if arr.ndim == 2:
+        arr = arr[:, :, None]
     return torch.tensor(arr).permute(2, 0, 1).unsqueeze(0).contiguous()
 
 
@@ -70,9 +72,13 @@ def _check_path(path):
 
 
 ## Image
-def imread(fname, bounds=_BOUNDS, mode='RGB', pt=True, **kwargs):
+def imread(fname, bounds=_BOUNDS, mode='RGB', imagesize= 256, pt=True, **kwargs):
     # image = image_to_array(load_img(fname, **kwargs))
     image = Image.open(fname, **kwargs).convert(mode=mode)
+    
+    # resize
+    image = image.resize((imagesize, imagesize), Image.BICUBIC)
+
     image = _img_to_float32(image, bounds)
     if pt:
         image = np2pt(image)

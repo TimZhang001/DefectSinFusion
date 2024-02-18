@@ -7,12 +7,13 @@ class Config:
     project_name = 'SinFusion'
 
     # Deployment configuration options
-    available_gpus = '0'    # list of available gpus (in CUDA_VISIBLE_DEVICES format)
+    available_gpus = '0,1,2,3,4,5,6,7'    # list of available gpus (in CUDA_VISIBLE_DEVICES format)
     run_name = None
 
     # Diffusion configuration options
-    diffusion_timesteps = 50
+    diffusion_timesteps = 100
     task = 'image'
+    sample_every_n_steps = 1000
 
     # Backbone model and dataset configuration options
     network_filters = 64    # Amount of filters in backbone network conv layers
