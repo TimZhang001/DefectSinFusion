@@ -47,7 +47,7 @@ class Unet(nn.Module):
 
         mid_dim = dims[-1]
         self.mid_block1 = ConvNextBlock(mid_dim, mid_dim, emb_dim=time_dim)
-        self.mid_attn = Residual(PreNorm(mid_dim, Attention(mid_dim)))
+        self.mid_attn   = Residual(PreNorm(mid_dim, Attention(mid_dim)))
         self.mid_block2 = ConvNextBlock(mid_dim, mid_dim, emb_dim=time_dim)
 
         for ind, (dim_in, dim_out) in enumerate(reversed(in_out[1:])):
@@ -66,7 +66,7 @@ class Unet(nn.Module):
             nn.Conv2d(dim, out_dim, 1)
         )
 
-    def forward(self, x, time):
+    def forward(self, x, time, type='fg'):
         t = self.time_mlp(time) if exists(self.time_mlp) else None
         initial_shape = x.shape[-2:]
         h = []
@@ -90,4 +90,5 @@ class Unet(nn.Module):
             x = attn(x)
             x = upsample(x)
 
-        return self.final_conv(resize(x, out_shape=initial_shape))
+        y = self.final_conv(resize(x, out_shape=initial_shape))
+        return y, None

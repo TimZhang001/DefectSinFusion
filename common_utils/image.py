@@ -4,14 +4,10 @@ import tempfile
 import numpy as np
 import torch
 from PIL import Image
+import cv2
+from common_utils.perlin import reshape_get_valid_mask
 
-try:
-    #import ipywidgets as widgets
-    from IPython.display import display
-
-    __IMSHOW_ENABLED = True
-except ImportError:
-    __IMSHOW_ENABLED = False
+from IPython.display import display
 
 
 __all__ = ['to_numpy', 'np2pt', 'pt2np', 'imread', 'imwrite', 'imshow']
@@ -92,21 +88,9 @@ def imwrite(fname, image, bounds=_BOUNDS, **kwargs):
     image.save(fname, **kwargs)
 
 
-if __IMSHOW_ENABLED:
-    def _imshow(image, bounds, *, fname=None):
-        fd = None
-        if fname is None:
-            fd, fname = tempfile.mkstemp(suffix='.png')
-        imwrite(fname, image, bounds)
-        if fd is not None:
-            os.close(fd)
 
-        img_output = widgets.Image.from_file(fname)
-        display(img_output)
-
-else:
-    def _imshow(image, bounds, *, fname=None):
-        raise NotImplementedError()
+def _imshow(image, bounds, *, fname=None):
+    raise NotImplementedError()
 
 
 def imshow(img, bounds=_BOUNDS, **kwargs):
@@ -136,3 +120,66 @@ def tensor2npimg(x, vmin=-1, vmax=1, normmaxmin=False, to_numpy=True):
 
 
 torch255tonpimg = lambda x: x[0].add(0.5).clamp(0, 255).permute(1, 2, 0).to('cpu', torch.uint8).numpy()
+
+
+###############################################################################
+#                   Image Basic Process.
+###############################################################################
+def dilate_mask(mask, kernel_size=5):
+    kernel = torch.ones(1, 1, kernel_size, kernel_size)
+    mask   = mask.unsqueeze(1) if len(mask.shape) == 3 else mask
+    mask   = torch.nn.functional.conv2d(mask, kernel, padding=kernel_size//2)
+    mask   = mask > 0
+    return mask.squeeze(1)
+
+
+def select_mask(bObject, x_mask, Painting_param=None):
+        
+        device = x_mask.device
+        
+        # to cpu
+        x_mask_cpu    = x_mask.cpu().numpy().astype(np.uint8)
+        x_mask_new    = np.zeros_like(x_mask_cpu)
+        x_mask_dialte = np.zeros_like(x_mask_new)
+
+        for idx in range(0, x_mask_cpu.shape[0]):
+            cur_mask     = x_mask_cpu[idx][0]   
+            if bObject:
+                cur_mask_new = cur_mask.copy()
+            else:
+                cur_mask_new = reshape_get_valid_mask(cur_mask, defect_min_ratio=0.001, defect_max_ratio=0.25)
+                 
+            # find contours
+            contours, _  = cv2.findContours(cur_mask_new, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            valid_num    = len(contours)
+
+            # 随机选择缺陷的数量 挑选缺陷
+            select_num  = np.random.randint(3, 8)
+            select_prob = min(select_num/max(valid_num,1), 1.0)
+            for contour in contours:
+                if np.random.rand() > select_prob:
+                    cv2.fillPoly(cur_mask_new, pts=[contour], color=0)
+
+            x_mask_new[idx][0] = cur_mask_new
+
+            # 进行膨胀 保留一点背景
+            if bObject:
+                x_mask_dialte[idx][0] = cv2.dilate(cur_mask_new, np.ones((3, 3), np.uint8), iterations=1)
+            else:
+                x_mask_dialte[idx][0] = cur_mask_new
+        
+        # to tensor
+        x_mask_new = torch.from_numpy(x_mask_new).to(device)
+        x_mask_new = x_mask_new.float()
+
+        x_mask_dialte = torch.from_numpy(x_mask_dialte).to(device)
+        x_mask_dialte = x_mask_dialte.float()
+
+        # 如果没有缺陷，或者生成的缺陷为空，直接返回原始的mask
+        if valid_num == 0 and Painting_param is not None:
+            gt_mask = Painting_param.get('gt_mask')
+            if gt_mask is not None:
+                x_mask_new    = gt_mask.repeat(x_mask.shape[0], 1, 1, 1)
+                x_mask_dialte = x_mask
+
+        return x_mask_new, x_mask_dialte

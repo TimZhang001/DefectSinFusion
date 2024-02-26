@@ -1,176 +1,52 @@
 import os
 
-import numpy as np
 import torch
-try:
-    from tqdm import tqdm
-except ImportError:
-    tqdm = lambda x: x
-
+from tqdm import tqdm
 from common_utils.image import imread
-from common_utils.common import two_tuple
-from common_utils.resize_right import resize
-from common_utils.video import torchvid2mp4
 from config import *
-from diffusion.conditional_diffusion import ConditionalDiffusion
-from diffusion.diffusion import Diffusion
 from diffusion.diffusion_utils import save_diffusion_sample
-from models.nextnet import NextNet
+from datasets.cropset import mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll, get_valid_gpu
+from models.denoise_model import create_diffusion_model
 
-mvtectTexture1 = ["carpet", "grid"] #, 
-mvtectTexture2 = ["leather", "tile", "wood"] #, 
-mvtectTexture  = mvtectTexture1 + mvtectTexture2
-mvtectObject1  = ["bottle", "cable", "cable", "metal_nut", "hazelnut"] #
-mvtectObject2  = ["pill", "screw", "toothbrush", "transistor", "zipper"]  #, 
-mvtectObject   = mvtectObject1 + mvtectObject2 
-mvtectAll      = mvtectTexture + mvtectObject 
-mvtectDebug    = ["hazelnut"]
-
+mvtectDebug = []
 
 def get_model_path(cfg):
-    #model_path = os.path.join('lightning_logs', cfg.image_name, cfg.version_name, 'checkpoints', 'last.ckpt')
-    model_path = os.path.join('lightning_logs', cfg.model_name, cfg.main_object, cfg.sub_object, 'checkpoints', 'last.ckpt')
+    model_path = os.path.join(cfg.lightning_logs, cfg.model_name, cfg.training_target, 
+                              cfg.main_object, cfg.sub_object, 'checkpoints', 'last.ckpt')
     return model_path
 
-
 def create_sample_directory(cfg, extra_path=''):
-    #sample_directory = os.path.join(cfg.output_dir, cfg.image_name, cfg.run_name, extra_path)
-    sample_directory = os.path.join(cfg.output_dir, cfg.model_name, cfg.main_object, cfg.sub_object, extra_path)
+    sample_directory = os.path.join(cfg.output_dir, cfg.model_name, cfg.training_target,
+                                    cfg.main_object, cfg.sub_object, extra_path)
     os.makedirs(sample_directory, exist_ok=True)
     print(f'Sample directory: {sample_directory}')
     return sample_directory
 
+def get_image_and_mask(cfg):
+    target_path  = os.path.join(cfg.image_path, cfg.main_object, 'test')
+    image = imread(f'{target_path}/{cfg.sub_object}/000.png', imagesize=256)
+    image = image * 2 - 1
+    image = image.to(cfg.device)
 
-def noise_img(img, model, t):
-    """
-    Add noise (equivalent to t steps of a forward diffusion process) to an image.
+    mask_path = os.path.join(cfg.image_path, cfg.main_object, 'ground_truth')
+    mask  = imread(f'{mask_path}/{cfg.sub_object}/000_mask.png', mode="L", imagesize=256)
+    mask  = mask.to(cfg.device)
+    mask  = (mask > 0).float()
 
-    Args:
-        img (torch.Tensor): Image to add noise to.
-        model (Diffusion or ConditionalDiffusion): Diffusion model with "q_sample" implementation.
-        t (int): Number of forward diffusion steps to perform.
-    """
-    batch_size = img.shape[0]
-    if isinstance(model, Diffusion):
-        noisy_img = model.q_sample(img, t)
-    elif isinstance(model, ConditionalDiffusion):
-        continuous_sqrt_alpha_hat = torch.FloatTensor(np.random.uniform(model.sqrt_alphas_hat_prev[t - 1], model.sqrt_alphas_hat_prev[t], size=batch_size)).to(img.device).view(batch_size, -1)
-        noisy_img = model.q_sample(img, continuous_sqrt_alpha_hat.view(-1, 1, 1, 1))
-    else:
-        raise Exception
+    # 对mask进行膨胀操作
+    mask_dilate = torch.nn.functional.max_pool2d(mask, kernel_size=21, stride=1, padding=10)
 
-    return noisy_img
+    # repeat image and mask to batch size
+    image       = torch.repeat_interleave(image, 1, dim=0)
+    mask        = torch.repeat_interleave(mask, 1, dim=0)
+    mask_dilate = torch.repeat_interleave(mask_dilate, 1, dim=0)
 
+    batch = {'IMG': image, 'MASK': mask, 'MASK_DILATE': mask_dilate}
 
-def generate_video(cfg):
-    """
-    Generates and saves a video (in mp4 format).
-
-    Special parameters that cfg argument should include:
-        frame_size (int or tuple(int, int)):
-            The size of the frames. If None, the original spatial size of the video frames will be used.
-        start_frame_index (int):
-            Which frame of the video to start the generation from. If None, the first frame will be generated from noise
-            by the DDPM frame Projector.
-    """
-    sample_directory = create_sample_directory(cfg, 'frames')
-
-    # Load models
-    predictor_path = get_model_path(cfg.image_name, cfg.run_name + '_predictor')
-    predictor_model = ConditionalDiffusion.load_from_checkpoint(predictor_path, training_target='noise',
-                                                      model=NextNet(in_channels=6, depth=cfg.network_depth, frame_conditioned=True),
-                                                      noise_schedule='cosine', timesteps=cfg.diffusion_timesteps).cuda()
-
-    projector_path = get_model_path(cfg.image_name, cfg.run_name + '_projector')
-    projector_model = Diffusion.load_from_checkpoint(projector_path, training_target='noise', model=NextNet(depth=16),
-                                                 noise_schedule='cosine', timesteps=cfg.diffusion_timesteps).cuda()
-
-    video_dir = os.path.join('.', 'images', 'video', f'{cfg.image_name}')
-
-    # Choose starting frame
-    if cfg.start_frame_index is None:
-        frame_shape = imread(os.path.join(video_dir, f'1.png')).shape[-2:]
-        start_frame = projector_model.sample(image_size=frame_shape, batch_size=1)
-    else:
-        start_frame = imread(os.path.join(video_dir, f'{cfg.start_frame_index}.png')).cuda() * 2 - 1
-
-    if cfg.sample_size is not None:
-        start_frame = resize(start_frame, out_shape=cfg.sample_size)
-
-    save_diffusion_sample(start_frame, os.path.join(sample_directory, '0.png'))
-
-    # Sample frames
-    samples = [start_frame]
-    correction_t = {50: 3, 500: 10}.get(cfg.diffusion_timesteps, cfg.diffusion_timesteps / 50)
-    for frame in range(1, cfg.output_video_len + 1):
-        # Sample the next frame
-        next_frame = predictor_model.sample(condition=samples[-1], frame_diff=cfg.frame_diff)
-
-        # Correct the sampled frame
-        noisy_next_frame = noise_img(next_frame, projector_model, correction_t)
-        corrected_next_frame = projector_model.sample(custom_initial_img=noisy_next_frame, custom_timesteps=correction_t)
-        samples.append(corrected_next_frame)
-
-        save_diffusion_sample(corrected_next_frame, os.path.join(sample_directory, f'{frame}.png'))
-
-    # Save video
-    ordered_samples = torch.cat(samples, dim=0)
-    resized_samples = resize(ordered_samples, out_shape=(3, (start_frame.shape[-2] // 2) * 2, (start_frame.shape[-1] // 2) * 2))
-    torchvid2mp4(resized_samples.permute((1, 0, 2, 3)), os.path.join(sample_directory, '..', 'generated.mp4'), fps=20)
+    return batch
 
 
-def interpolate_video(cfg):
-    """
-    Performs temporal upsampling on a video and saves the result.
-    Special parameters that cfg argument should include:
-        interpolation_rate (int):
-            Factor by which the video length will be increased (e.g. 4 -> 4x temporal upsampling).
-    """
-    sample_directory = create_sample_directory(cfg, 'frames')
-
-    projector_path = get_model_path(cfg.image_name, cfg.run_name + '_projector')
-    projector_model = Diffusion.load_from_checkpoint(projector_path, training_target='noise',
-                                                     model=NextNet(depth=cfg.network_depth),
-                                                     noise_schedule='cosine', timesteps=cfg.diffusion_timesteps).cuda()
-
-    interpolate_path = get_model_path(cfg.image_name, cfg.run_name + '_interpolator')
-    interpolate_model = ConditionalDiffusion.load_from_checkpoint(interpolate_path, training_target='x0',
-                                                                  model=NextNet(in_channels=9, depth=cfg.network_depth),
-                                                                  noise_schedule='cosine',
-                                                                  timesteps=cfg.diffusion_timesteps).cuda()
-
-    video_dir = os.path.join('.', 'images', 'video', f'{cfg.image_name}')
-    original_frame_count = len(os.listdir(video_dir))
-    samples = [imread(os.path.join(video_dir, f'{frame_idx}.png')).cuda() * 2 - 1 for frame_idx in range(1, original_frame_count + 1)]
-
-    # Set T_{corr} for the projector correction noise
-    correction_t = {50: 3, 500: 10}.get(cfg.diffusion_timesteps, cfg.diffusion_timesteps / 50)
-    cur_interpolation = 2
-    while cur_interpolation <= cfg.interpolation_rate:
-        print("Samples is currently in length: ", len(samples))
-        print('Current interpolation: ', cur_interpolation)
-        new_samples = [samples[0]]
-        for i in range(len(samples) - 1):
-            new_frame = interpolate_model.sample(condition=torch.cat([samples[i], samples[i + 1]], dim=1))
-
-            # Correct the sampled frame
-            noisy_next_frame = noise_img(new_frame, projector_model, correction_t)
-            corrected_next_frame = projector_model.sample(custom_initial_img=noisy_next_frame, custom_timesteps=correction_t)
-            new_samples.append(corrected_next_frame)
-            new_samples.append(samples[i + 1])
-        samples = new_samples.copy()
-        cur_interpolation *= 2
-
-    for i, s in enumerate(samples):
-        save_diffusion_sample(s, os.path.join(sample_directory, f'{i + 1}.png'))
-
-    # Save video
-    ordered_samples = torch.cat(samples, dim=0)
-    resized_samples = resize(ordered_samples, out_shape=(3, (samples[0].shape[-2] // 2) * 2, (samples[0].shape[-1] // 2) * 2))
-    torchvid2mp4(resized_samples.permute((1, 0, 2, 3)), os.path.join(sample_directory, '..', f'generated.mp4'), fps=10 * cfg.interpolation_rate)
-
-
-def generate_diverse_samples(cfg, image=None, mask=None, painting=True):
+def generate_samples(cfg, batch):
     """
     Generates diverse image samples from a single image DDPM trained model.
 
@@ -183,114 +59,75 @@ def generate_diverse_samples(cfg, image=None, mask=None, painting=True):
 
     # Load model
     path = get_model_path(cfg)
-    if not os.path.exists(path):
-        print(f'No model found at {path}')
-        return
+    assert os.path.exists(path), f'No model found at {path}'
     
-    model = Diffusion.load_from_checkpoint(path, model=NextNet(depth=cfg.network_depth),
-                                           timesteps=cfg.diffusion_timesteps,
-                                           training_target='x0',
-                                           noise_schedule='cosine').to(cfg.device) #linear cosine
-
-    if cfg.sample_size is None:
-        size = tuple(imread(f'./images/{cfg.image_name}').shape[-2:])
-    else:
-        size = two_tuple(cfg.sample_size)
+    # Create denoise model
+    diffusion_model = create_diffusion_model(cfg, path)
 
     # Sample and save images
-    samples = []
-    custom_timesteps = 99
-    inpainting       = False
+    if cfg.main_object in mvtectTexture:
+        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-8]
+    else:
+        init_timestep = [diffusion_model.num_timesteps-20, diffusion_model.num_timesteps-40]
     for i in tqdm(range(0, cfg.sample_count, cfg.batch_size)):
         batch_size   = min(cfg.batch_size, cfg.sample_count - i)
-        gt_keep_img  = torch.repeat_interleave(image, batch_size, dim=0)
-        gt_keep_mask = torch.repeat_interleave(mask, batch_size, dim=0)
+        sample, mask = diffusion_model.sample_image_total(image_size=cfg.sample_size, 
+                                                          batch_size=batch_size, 
+                                                          batch=batch, init_step=init_timestep)
+        output_path  = os.path.join(sample_directory, 'sample_{}_{}_{}_{}.png'.format(cfg.sample_type, i, init_timestep[0],init_timestep[1]))
+        save_diffusion_sample(sample, mask=mask, output_path=output_path, debug_save=True)
+        
 
-        if painting:
-            sample_image = model.sample_painting(image_size=size,
-                                                 batch_size=batch_size, 
-                                                 gt_keep_img=gt_keep_img, 
-                                                 gt_keep_mask=gt_keep_mask,
-                                                 inpainting=inpainting,)
-        else:
-            sample_image = model.sample(image_size=size, 
-                                        batch_size=batch_size, 
-                                        custom_initial_img=gt_keep_img, 
-                                        custom_timesteps=custom_timesteps)
-        samples.append(sample_image)
-        
-        
-    samples = torch.cat(samples, dim=0)
+def bat_generate_samples(cfg):
     
-    # 将8 * 3 * 256 * 256 转换为 1 * 3 * 256 * (256 * 8)
-    shapes       = samples.shape
-    samples_save = torch.zeros(1, shapes[1], shapes[2], shapes[3] * shapes[0])
-    for i in range(shapes[0]):
-        samples_save[:, :, :, i * shapes[3] : (i + 1) * shapes[3]] = samples[i, :, :, :]
-    if painting:
-        if inpainting:
-            save_diffusion_sample(samples_save, os.path.join(sample_directory, 'sample_inpainting.png'))
-        else:
-            save_diffusion_sample(samples_save, os.path.join(sample_directory, 'sample_outpainting.png'))
-    else:
-        save_diffusion_sample(samples_save, os.path.join(sample_directory, 'sample_{}.png'.format(custom_timesteps)))
+    # mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll
+    for main_object in mvtectObject:
 
+        cfg.main_object     = main_object
+        cfg.gpu_id          = get_valid_gpu(main_object, mvtectDebug)
+        cfg.device          = f'cuda:{cfg.gpu_id}' 
+        cfg.training_target = 'x0' if main_object in mvtectTexture else 'noise'
+        cfg.bObject         = True if main_object in mvtectObject else False
 
-def bat_generate_diverse_samples(cfg):
-    for main_object in mvtectDebug:
-        cfg.image_path  = "/raid/zhangss/dataset/ADetection/mvtecAD/"
-        cfg.model_name  = 'nextnet'
-        cfg.main_object = main_object
-        cfg.diffusion_timesteps = 100
-        cfg.sample_count = 8
-        cfg.batch_size   = 8
-
-        if main_object in mvtectTexture:
-            cfg.gpu_id = 4
-        elif main_object in mvtectObject1:
-            cfg.gpu_id = 5
-        elif main_object in mvtectObject2:
-            cfg.gpu_id = 6
-        elif main_object in mvtectDebug:
-            cfg.gpu_id = 1
-
-        cfg.device   = torch.device(f'cuda:{cfg.gpu_id}')
-        target_path  = os.path.join(cfg.image_path, main_object, 'test')
-        mask_path    = os.path.join(cfg.image_path, main_object, 'ground_truth')
-        sub_objects  = os.listdir(target_path)
-
+        sub_objects  = os.listdir(os.path.join(cfg.image_path, main_object, 'test'))
         for sub_object in sub_objects:
 
-            if sub_object != 'crack':
+            if sub_object == 'good':
                 continue
 
-            cfg.sub_object = sub_object
-            image = imread(f'{target_path}/{sub_object}/000.png', imagesize=256)
-            image = image * 2 - 1
-            image = image.to(cfg.device)
+            cfg.sub_object = sub_object     
+            batch = get_image_and_mask(cfg)
 
-            mask  = imread(f'{mask_path}/{sub_object}/000_mask.png', mode="L", imagesize=256)
-            mask  = mask.to(cfg.device)
-            mask  = (mask > 0).float()
-
-            generate_diverse_samples(cfg, image, mask)
+            generate_samples(cfg, batch)
 
 def main():
-    cfg = Config()
+    cfg = BALLOONS_IMAGE_CONFIG
     cfg = parse_cmdline_args_to_config(cfg)
+
+    # dataset config ------------------------------
+    cfg.image_size   = [256,256]
+    cfg.image_path   = "/raid/zhangss/dataset/ADetection/mvtecAD/"
+
+    # model config ------------------------------
+    cfg.model_name           = 'bisenetseg2'   #'nextnet unet nextnetseg_fg nextnetseg_img  bisenetseg bisenetseg2'
+    cfg.diffusion_timesteps  = 100
+    cfg.training_target      = 'x0'      # 'noise' 'x0'
+    cfg.network_depth        = 16
+
+    # train config ------------------------------
+
+
+    # sample config ------------------------------
+    cfg.batch_size     = 4
+    cfg.lightning_logs = 'lightning_logs0'
+    cfg.sample_count   = 16
+    cfg.sample_type    = 'fg' if 'fg' in cfg.model_name else 'img'
+    cfg.sample_size    = [256,256]
 
     if 'CUDA_VISIBLE_DEVICES' not in os.environ:
         os.environ['CUDA_VISIBLE_DEVICES'] = cfg.available_gpus
 
-    log_config(cfg)
-
-    if cfg.task == 'video':
-        generate_video(cfg)
-    elif cfg.task == 'video_interp':
-        interpolate_video(cfg)
-    else:
-        bat_generate_diverse_samples(cfg)
-        #generate_diverse_samples(cfg)
+    bat_generate_samples(cfg)
 
 
 if __name__ == '__main__':

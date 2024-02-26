@@ -50,7 +50,7 @@ def custom_noise_schedule(timesteps, p):
     return np.clip(betas[::-1], a_min=0, a_max=0.999)
 
 
-def save_diffusion_sample(sample, output_path=None, wandb_logger=None):
+def save_diffusion_sample(sample, mask = None, output_path=None, debug_save = False, wandb_logger=None):
     """
     Normalizes the image which was sampled from a diffusion model and saves it to an output file.
 
@@ -62,15 +62,27 @@ def save_diffusion_sample(sample, output_path=None, wandb_logger=None):
     sample = (sample.clamp(-1, 1) + 1) / 2
     sample = (sample * 255).type(torch.uint8).moveaxis(1, 3).cpu().numpy()
 
+    if mask is not None:
+        mask = torch.repeat_interleave(mask, 3, dim=1)
+        mask = (mask * 255).type(torch.uint8).moveaxis(1, 3).cpu().numpy()
+
     if output_path:
-        if sample.shape[0] > 1:
+        if debug_save:
+            sample = np.concatenate(sample, axis=1)       
+            if mask is not None:
+                mask   = np.concatenate(mask, axis=1)
+                sample = np.concatenate((sample, mask), axis=0)
+            Image.fromarray(sample).save(output_path)
+        else:
             # Handle batch of samples
             for i in range(sample.shape[0]):
                 dirname, fpath = os.path.split(output_path)
-                current_sample_output_path = os.path.join(dirname, f'{i}_{fpath}')
+                current_sample_output_path = os.path.join(dirname, f'{fpath}_{i}')
                 Image.fromarray(sample[i]).save(current_sample_output_path)
-        else:
-            Image.fromarray(sample[0]).save(output_path)
+
+                if mask is not None:
+                    current_mask_output_path = os.path.join(dirname, f'{fpath}_mask_{i}')
+                    Image.fromarray(mask[i]).save(current_mask_output_path)
 
     if wandb_logger is not None:
         wandb_logger.log_image(key="samples", images=list(sample))

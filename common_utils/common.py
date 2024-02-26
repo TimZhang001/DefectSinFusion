@@ -9,6 +9,7 @@ import shlex
 import json
 import itertools
 from bisect import bisect
+from torch import nn
 
 
 flatten = lambda x: list(itertools.chain.from_iterable(x))
@@ -193,3 +194,21 @@ class Logger(object):
         if verbose:
             base_str = '[{} {} ({})]'.format(now(), server_name(), os.environ['CUDA_VISIBLE_DEVICES'])
             print('logged', base_str, row_dict)
+
+
+class DiceWithLogitsLoss(nn.Module):
+    def __init__(self, smooth=1e-5):
+        super(DiceWithLogitsLoss, self).__init__()
+        self.smooth = smooth
+
+    def forward(self, input, target, weight=None):
+        input_probs  = torch.sigmoid(input)
+        if weight is not None:
+            input_probs = input_probs * weight
+            target      = target * weight
+            
+        intersection = (input_probs * target).sum()
+        union        = input_probs.sum() + target.sum() + self.smooth
+        dice         = (2. * intersection + self.smooth) / union
+        loss         = 1 - dice
+        return loss

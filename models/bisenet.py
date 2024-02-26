@@ -3,50 +3,60 @@ import torch
 import torch.nn as nn
 from models.modules import ConvNextBlock, SinusoidalPosEmb, Residual, PreNorm, LinearAttention, Attention, Upsample, Downsample
 from common_utils.resize_right import resize
+from models.nextnet import NextNet, NextNetSeg
 
 # -------------参考biSeNet设计的DiffusionBiSeNet-----------------
-class LocalNextNet(nn.Module):
+
+# --------------------------------------------------------------
+class BiseNet(nn.Module):
     def __init__(self, in_channels=3, dim=64, depth=8):
-        super(LocalNextNet,self).__init__()
+        super(BiseNet, self).__init__()
         
-        dims        = [dim] * depth
-        emb_dim     = dims[0]
-        self.depth  = depth
-        self.layers_en  = nn.ModuleList([])
-        self.layers_de  = nn.ModuleList([])
-
-        # First block doesn't have a normalization layer
-        self.layers_en.append(ConvNextBlock(in_channels, dims[0], emb_dim=emb_dim, norm=False))
-
-        # Add the rest of the blocks
-        for i in range(1, math.ceil(self.depth / 2)):
-            self.layers_en.append(ConvNextBlock(dims[i - 1], dims[i], emb_dim=emb_dim, norm=True))
+        # detail branch
+        self.local_net  = NextNet(in_channels=in_channels, dim=dim, depth=depth)
         
-        # diffusion decoder
-        for i in range(math.ceil(self.depth / 2), depth):
-            self.layers_de.append(ConvNextBlock(2 * dims[i - 1],  dims[i], emb_dim=emb_dim, norm=True))
+        # Global branch
+        self.global_net = NextNet(in_channels=in_channels, dim=dim, depth=depth*2)
+        #self.global_net = GlobalUnet(dim=dim, dim_mults=(1, 2, 4, 8), in_channels=dim)
+    
+    def forward(self, x, t, type='fg'):
 
-        # After all blocks, do a 1x1 conv to get the required amount of output channels
-        self.final_conv     = nn.Conv2d(dims[depth - 1], 3, 1)
-
-    def forward(self, x, time_embedding):
-        residuals     = []
-        for layer in self.layers_en[0: math.ceil(self.depth / 2)]:
-            x = layer(x, time_embedding)
-            residuals.append(x)
+        # denoise branch
+        if type == 'fg':       
+            gen_img   = self.local_net(x, t)
+        elif type == 'img':
+            gen_img   = self.global_net(x, t)
+        else:
+            raise ValueError('type must be fg or img')
         
-        x_seg = x.clone()
-        
-        for layer in self.layers_de[0: math.ceil(self.depth / 2)]:
-            x = torch.cat((x, residuals.pop()), dim=1)
-            x = layer(x, time_embedding)
-        x = self.final_conv(x)
+        return gen_img, None
+    
 
-        return x
+class BiseNetSeg(nn.Module):
+    def __init__(self, in_channels=3, dim=64, depth=8):
+        super(BiseNetSeg, self).__init__()
             
-class BiSeNetSeg(nn.Module):
-    def __init__(self, in_channels=3, dim=32, local_depth=8, global_mults=[1,2,4,8]):
-        super(BiSeNetSeg, self).__init__()
+        # detail branch
+        self.local_net  = NextNetSeg(in_channels=in_channels, dim=dim, depth=depth)
+        
+        # Global branch
+        self.global_net = NextNetSeg(in_channels=in_channels, dim=dim, depth=depth*2)
+ 
+    def forward(self, x, t, type='fg'):
+
+        # denoise branch
+        if type == 'fg':      
+            gen_img, gen_mask = self.local_net(x, t, type)
+        elif type == 'img':
+            gen_img, gen_mask = self.global_net(x, t, type)
+        else:
+            raise ValueError('type must be fg or img')
+        
+        return gen_img, gen_mask
+
+class BiseNetSeg2(nn.Module):
+    def __init__(self, in_channels=3, dim=32, depth=6):
+        super(BiseNetSeg2, self).__init__()
         
         # basic backbone
         self.backbone = nn.ModuleList([])
@@ -56,10 +66,10 @@ class BiSeNetSeg(nn.Module):
         self.backbone.append(ConvNextBlock(dim,         dim, emb_dim=dim, norm=True))
         
         # detail branch
-        self.local_net  = LocalNextNet(in_channels=dim, dim=dim, depth=local_depth)
+        self.local_net  = NextNetSeg(in_channels=dim, dim=dim, depth=depth, with_emb=False)
         
         # Global branch
-        self.global_net = LocalNextNet(in_channels=dim, dim=dim, depth=local_depth*2)
+        self.global_net = NextNetSeg(in_channels=dim, dim=dim, depth=depth*2, with_emb=False)
         
         # Encoder for positional embedding of timestep
         self.time_encoder = nn.Sequential(SinusoidalPosEmb(dim),
@@ -79,22 +89,22 @@ class BiSeNetSeg(nn.Module):
 
         # denoise branch
         if type == 'fg':         
-            gen_img = self.local_net(x, time_embedding)
+            gen_img, gen_mask = self.local_net(x, time_embedding)
         elif type == 'img':
-            gen_img = self.global_net(x, time_embedding)
+            gen_img, gen_mask = self.global_net(x, time_embedding)
         else:
             raise ValueError('type must be fg or img')
         
-        return gen_img
+        return gen_img, gen_mask
 
 
 if __name__ == '__main__':
     import os
     os.environ["CUDA_VISIBLE_DEVICES"] = '5'
     input = torch.rand(4, 3, 256, 256).cuda()
-    model = BiSeNetSeg().cuda()
+    model = BiseNet().cuda()
     model.eval()
     print(model)
     output = model(input)
-    print('BiSeNet', output.size())
+    print('BiseNet', output.size())
 
