@@ -2,13 +2,13 @@ import os
 
 import torch
 from tqdm import tqdm
-from common_utils.image import imread
+from common_utils.image import imread, get_sample_dilate_kernel
 from config import *
 from diffusion.diffusion_utils import save_diffusion_sample
 from datasets.cropset import mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll, get_valid_gpu
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = []
+mvtectDebug = ["zipper"]
 
 def get_model_path(cfg):
     model_path = os.path.join(cfg.lightning_logs, cfg.model_name, cfg.training_target, 
@@ -22,24 +22,33 @@ def create_sample_directory(cfg, extra_path=''):
     print(f'Sample directory: {sample_directory}')
     return sample_directory
 
+
 def get_image_and_mask(cfg):
     target_path  = os.path.join(cfg.image_path, cfg.main_object, 'test')
     image = imread(f'{target_path}/{cfg.sub_object}/000.png', imagesize=256)
     image = image * 2 - 1
     image = image.to(cfg.device)
 
-    mask_path = os.path.join(cfg.image_path, cfg.main_object, 'ground_truth')
-    mask  = imread(f'{mask_path}/{cfg.sub_object}/000_mask.png', mode="L", imagesize=256)
-    mask  = mask.to(cfg.device)
-    mask  = (mask > 0).float()
+    mask_path   = os.path.join(cfg.image_path, cfg.main_object, 'ground_truth')
+    mask        = imread(f'{mask_path}/{cfg.sub_object}/000_mask.png', mode="L", imagesize=256)
+    kernel_size = get_sample_dilate_kernel(None, mask)
+    padding     = (kernel_size - 1) // 2
+    mask        = mask.to(cfg.device)
+    mask        = (mask > 0).float()
 
     # 对mask进行膨胀操作
-    mask_dilate = torch.nn.functional.max_pool2d(mask, kernel_size=21, stride=1, padding=10)
+    mask_dilate = torch.nn.functional.max_pool2d(mask, kernel_size=kernel_size, stride=1, padding=padding)
 
     # repeat image and mask to batch size
     image       = torch.repeat_interleave(image, 1, dim=0)
     mask        = torch.repeat_interleave(mask, 1, dim=0)
     mask_dilate = torch.repeat_interleave(mask_dilate, 1, dim=0)
+
+    defect_dilate = image * mask_dilate
+    defect        = image * mask
+    
+    # defect_dilate 和 defect在水平方向进行拼接
+    defect_dilate = torch.cat([defect_dilate, defect], dim=3)
 
     batch = {'IMG': image, 'MASK': mask, 'MASK_DILATE': mask_dilate}
 
@@ -59,16 +68,24 @@ def generate_samples(cfg, batch):
 
     # Load model
     path = get_model_path(cfg)
-    assert os.path.exists(path), f'No model found at {path}'
+    if not os.path.exists(path):
+        print(f'No model found at {path}')
+        return
     
     # Create denoise model
     diffusion_model = create_diffusion_model(cfg, path)
 
     # Sample and save images
     if cfg.main_object in mvtectTexture:
-        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-8]
+        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-10]
     else:
+        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-15]
+    
+    if cfg.main_object in ["zipper"]:
+        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-60]
+    elif cfg.main_object in ["zipper"]:
         init_timestep = [diffusion_model.num_timesteps-20, diffusion_model.num_timesteps-40]
+    
     for i in tqdm(range(0, cfg.sample_count, cfg.batch_size)):
         batch_size   = min(cfg.batch_size, cfg.sample_count - i)
         sample, mask = diffusion_model.sample_image_total(image_size=cfg.sample_size, 
@@ -81,12 +98,12 @@ def generate_samples(cfg, batch):
 def bat_generate_samples(cfg):
     
     # mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll
-    for main_object in mvtectObject:
+    for main_object in mvtectDebug:
 
         cfg.main_object     = main_object
         cfg.gpu_id          = get_valid_gpu(main_object, mvtectDebug)
         cfg.device          = f'cuda:{cfg.gpu_id}' 
-        cfg.training_target = 'x0' if main_object in mvtectTexture else 'noise'
+        cfg.training_target = 'noise' if main_object in ["pill"] else 'x0' 
         cfg.bObject         = True if main_object in mvtectObject else False
 
         sub_objects  = os.listdir(os.path.join(cfg.image_path, main_object, 'test'))
@@ -118,9 +135,9 @@ def main():
 
 
     # sample config ------------------------------
-    cfg.batch_size     = 4
+    cfg.batch_size     = 8
     cfg.lightning_logs = 'lightning_logs0'
-    cfg.sample_count   = 16
+    cfg.sample_count   = 8
     cfg.sample_type    = 'fg' if 'fg' in cfg.model_name else 'img'
     cfg.sample_size    = [256,256]
 

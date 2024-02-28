@@ -1,0 +1,7 @@
+{
+    "svifpd.allowPlugins": true,
+    "svifpd.debug": "verbose",
+    "svifpd.matplotlibUseAgg": true,
+    "svifpd.restrictImageTypes": true,
+    "svifpd.addViewContextEntryToVSCodeDebugVariables": true
+}

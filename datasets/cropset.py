@@ -10,23 +10,23 @@ from models.dinov1.get_attention import get_dino_models, get_attention_map
 mvtectTexture1 = ["carpet", "grid"] #, 
 mvtectTexture2 = ["leather", "tile", "wood"] #, 
 mvtectTexture  = mvtectTexture1 + mvtectTexture2
-mvtectObject1  = ["bottle", "cable", "metal_nut", ] # "hazelnut" "capsule"
-mvtectObject2  = ["pill", "screw", "toothbrush", "transistor", "zipper"]  #, 
+mvtectObject1  = ["bottle", "cable", "capsule", "metal_nut", "hazelnut" ] 
+mvtectObject2  = ["pill", "screw", "toothbrush", "transistor", "zipper"]  #, ,
 mvtectObject   = mvtectObject1 + mvtectObject2 
 mvtectAll      = mvtectTexture + mvtectObject 
 
 
 def get_valid_gpu(main_object, mvtectDebug):
     if main_object in mvtectDebug:
-        gpu_id = 1
+        gpu_id = 0
     elif main_object in mvtectTexture1:
         gpu_id = 4
     elif main_object in mvtectTexture2:
         gpu_id = 5
     elif main_object in mvtectObject1:
-        gpu_id = 7
+        gpu_id = 4
     elif main_object in mvtectObject2:
-        gpu_id = 7
+        gpu_id = 6
 
     return gpu_id
 
@@ -220,14 +220,14 @@ class CropSetMvtec(Dataset):
                     radius_list.append(radius2)
 
         defect_radius = np.mean(radius_list)
-        kernel_size   = int(defect_radius / 1.5) + 1
+        kernel_size   = int(defect_radius/2)*2 + 1
         
         object_type = self.get_object_type(main_object)
         if object_type == 'texture':
-            ksize  = min(max(kernel_size, 41), 61)
+            ksize  = min(max(kernel_size, 41), 71)
             kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (ksize, ksize))
         else:
-            ksize  = min(max(kernel_size, 21), 51)
+            ksize  = min(max(kernel_size, 41), 51)
             kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (ksize, ksize))
         return kernel
     

@@ -74,7 +74,7 @@ def get_attention_map(model, img, image_size, device):
 
     # scale to 0-1 to 0.25 - 1
     attentions_smooth = (attentions_smooth - attentions_smooth.min()) / (attentions_smooth.max() - attentions_smooth.min())
-    attentions_smooth = attentions_smooth * 0.5 + 0.5
+    attentions_smooth = attentions_smooth * 0.75 + 0.25
 
     return attentions_smooth
 

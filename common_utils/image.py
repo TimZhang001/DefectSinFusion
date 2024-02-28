@@ -133,53 +133,132 @@ def dilate_mask(mask, kernel_size=5):
     return mask.squeeze(1)
 
 
+def select_mask_with_object_painting(bObject, x_mask, Painting_param=None):
+    assert Painting_param is not None, 'Painting_param is None'
+    assert bObject, 'bObject is False'
+
+    # x_mask 为生成的mask
+    # gt_mask 为真实的mask
+    # gt_mask_dilate 为真实的mask进行膨胀操作
+    
+    gt_mask        = Painting_param.get('gt_mask')
+    gt_mask_dilate = Painting_param.get('gt_mask_dilate')
+
+    # x_mask_new为x_mask与gt_mask的交集
+    x_mask_new     = x_mask * gt_mask 
+    x_mask_dilate  = x_mask * gt_mask_dilate 
+
+    x_mask_new = torch.nn.functional.max_pool2d(x_mask_new, kernel_size=5, stride=1, padding=2)
+    x_mask_dilate = torch.nn.functional.max_pool2d(x_mask_dilate, kernel_size=5, stride=1, padding=2)
+
+    return x_mask_new, x_mask_dilate
+
+def select_mask_normal(bObject, x_mask, Painting_param=None):
+    device = x_mask.device
+    
+    # to cpu
+    x_mask_cpu    = x_mask.cpu().numpy().astype(np.uint8)
+    x_mask_new    = np.zeros_like(x_mask_cpu)
+    x_mask_dilate = np.zeros_like(x_mask_new)
+
+    for idx in range(0, x_mask_cpu.shape[0]):
+        cur_mask     = x_mask_cpu[idx][0]   
+        if bObject:
+            cur_mask_new = cur_mask.copy()
+        else:
+            cur_mask_new = reshape_get_valid_mask(cur_mask, defect_min_ratio=0.001, defect_max_ratio=0.25)
+                
+        # find contours
+        contours, _  = cv2.findContours(cur_mask_new, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        valid_num    = len(contours)
+
+        # 随机选择缺陷的数量 挑选缺陷
+        select_num  = np.random.randint(3, 8)
+        select_prob = min(select_num/max(valid_num,1), 1.0)
+        for contour in contours:
+            if np.random.rand() > select_prob:
+                cv2.fillPoly(cur_mask_new, pts=[contour], color=0)
+
+        x_mask_new[idx][0] = cur_mask_new
+
+        # 进行膨胀 保留一点背景
+        if bObject:
+            x_mask_dilate[idx][0] = cv2.dilate(cur_mask_new, np.ones((3, 3), np.uint8), iterations=1)
+        else:
+            x_mask_dilate[idx][0] = cur_mask_new
+    
+    # to tensor
+    x_mask_new = torch.from_numpy(x_mask_new).to(device)
+    x_mask_new = x_mask_new.float()
+
+    x_mask_dilate = torch.from_numpy(x_mask_dilate).to(device)
+    x_mask_dilate = x_mask_dilate.float()
+
+    # 如果没有缺陷，或者生成的缺陷为空，直接返回原始的mask
+    if valid_num == 0 and Painting_param is not None:
+        gt_mask = Painting_param.get('gt_mask')
+        if gt_mask is not None:
+            x_mask_new    = gt_mask.repeat(x_mask.shape[0], 1, 1, 1)
+            x_mask_dilate = x_mask
+
+    return x_mask_new, x_mask_dilate
+
+
 def select_mask(bObject, x_mask, Painting_param=None):
+    if bObject and Painting_param is not None:
+        x_mask_new, x_mask_dilate = select_mask_with_object_painting(bObject, x_mask, Painting_param)
+    else:
+        x_mask_new, x_mask_dilate = select_mask_normal(bObject, x_mask, Painting_param)
+
+    return x_mask_new, x_mask_dilate
+    
+
+def get_sample_dilate_kernel(object_type, mask):
         
-        device = x_mask.device
+    # 如果是mask是tensor先转化为numpy
+    if isinstance(mask, torch.Tensor):
+        inner_mask = mask.cpu().numpy()
+    else:
+        inner_mask = mask.copy()
+
+    # 如果shape是(1, 1, 256, 256)的形式，需要转化为(256, 256)
+    if len(inner_mask.shape) == 4:
+        inner_mask = inner_mask[0][0]
+
+    inner_mask[inner_mask > 0] = 255
+    inner_mask = inner_mask.astype(np.uint8)
+
+    # 获取source_mask中所有的连通域
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(inner_mask, connectivity=8)
+
+    # 忽略背景（标签为0）
+    radius_list = []
+    for label in range(1, num_labels):
         
-        # to cpu
-        x_mask_cpu    = x_mask.cpu().numpy().astype(np.uint8)
-        x_mask_new    = np.zeros_like(x_mask_cpu)
-        x_mask_dialte = np.zeros_like(x_mask_new)
+        _,_,_,_, area = stats[label]
+        radius1       = np.sqrt(area)
+        contour, _    = cv2.findContours((labels == label).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if len(contour) == 1:
+            radius_list.append(radius1)
+        else:
+            for nums in range(0, len(contour)):
+                cur_area = cv2.contourArea(contour[nums])
+                radius2  = np.sqrt(cur_area)
+                radius_list.append(radius2)
 
-        for idx in range(0, x_mask_cpu.shape[0]):
-            cur_mask     = x_mask_cpu[idx][0]   
-            if bObject:
-                cur_mask_new = cur_mask.copy()
-            else:
-                cur_mask_new = reshape_get_valid_mask(cur_mask, defect_min_ratio=0.001, defect_max_ratio=0.25)
-                 
-            # find contours
-            contours, _  = cv2.findContours(cur_mask_new, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            valid_num    = len(contours)
+    # 缺陷的半径 如果超过5个，选择top3的平均值
+    if len(radius_list) > 5:
+        radius_list = sorted(radius_list, reverse=True)[:3]
+    defect_radius = np.mean(radius_list)
 
-            # 随机选择缺陷的数量 挑选缺陷
-            select_num  = np.random.randint(3, 8)
-            select_prob = min(select_num/max(valid_num,1), 1.0)
-            for contour in contours:
-                if np.random.rand() > select_prob:
-                    cv2.fillPoly(cur_mask_new, pts=[contour], color=0)
-
-            x_mask_new[idx][0] = cur_mask_new
-
-            # 进行膨胀 保留一点背景
-            if bObject:
-                x_mask_dialte[idx][0] = cv2.dilate(cur_mask_new, np.ones((3, 3), np.uint8), iterations=1)
-            else:
-                x_mask_dialte[idx][0] = cur_mask_new
+    # 根据缺陷的半径，获取膨胀的kernel，缺陷半径越大，膨胀的kernel越小
+    if defect_radius > 80:
+        kernel_size = 3
+    elif defect_radius > 40:
+        kernel_size = 31
+    elif defect_radius > 20:
+        kernel_size = 41
+    else:
+        kernel_size = 51    
         
-        # to tensor
-        x_mask_new = torch.from_numpy(x_mask_new).to(device)
-        x_mask_new = x_mask_new.float()
-
-        x_mask_dialte = torch.from_numpy(x_mask_dialte).to(device)
-        x_mask_dialte = x_mask_dialte.float()
-
-        # 如果没有缺陷，或者生成的缺陷为空，直接返回原始的mask
-        if valid_num == 0 and Painting_param is not None:
-            gt_mask = Painting_param.get('gt_mask')
-            if gt_mask is not None:
-                x_mask_new    = gt_mask.repeat(x_mask.shape[0], 1, 1, 1)
-                x_mask_dialte = x_mask
-
-        return x_mask_new, x_mask_dialte
+    return kernel_size

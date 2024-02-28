@@ -322,23 +322,21 @@ class Diffusion(BaseDiffusion):
         # step2: get painting image and mask
         if Painting_param is not None:
             gt_keep_img    = Painting_param.get('gt_img')
-            gt_mask_dilate = Painting_param.get('mask_dilate')
+            gt_mask_dilate = Painting_param.get('gt_mask_dilate')
             gt_keep_mask   = Painting_param.get('gt_mask')
-
-        
+  
         # step3: sample with painting and initial image
         for t in reversed(range(0, timesteps)):
 
             # painting add noise
-            if Painting_param is not None:
-                if gt_keep_img is not None and gt_keep_mask is not None and t < timesteps - 1:
-                    img_orig = self.q_sample(gt_keep_img, t)
-                
-                    # inpainting or outpainting
-                    if Painting_param.get('inpainting') == True:
-                        img = gt_mask_dilate * img + (1. - gt_mask_dilate) * img_orig
-                    else:
-                        img = gt_keep_mask * img_orig + (1. - gt_keep_mask) * img
+            if Painting_param is not None and gt_keep_img is not None and gt_keep_mask is not None and t < timesteps - 1:
+                img_orig = self.q_sample(gt_keep_img, t)
+            
+                # inpainting or outpainting
+                if Painting_param.get('inpainting') == True:
+                    img = gt_mask_dilate * img + (1. - gt_mask_dilate) * img_orig
+                else:
+                    img = gt_mask_dilate * img_orig + (1. - gt_mask_dilate) * img
             
             # sampling
             img, mask = self.p_sample(self.model, img, t, type=type)
@@ -366,32 +364,34 @@ class Diffusion(BaseDiffusion):
         
         # step3: outpainting的方式,在1-gen_defect_mask上生成图像------------------------------
         if Painting_param is not None:
-            Painting_param['inpainting'] = False
-            Painting_param['gt_img']     = gen_defect
-            Painting_param['gt_mask']    = gen_defect_mask_dialte
+            Painting_param['inpainting']     = False
+            Painting_param['gt_img']         = gen_defect
+            Painting_param['gt_mask']        = gen_defect_mask
+            Painting_param['gt_mask_dilate'] = gen_defect_mask_dialte
         if CustomInit_Param is not None:
             CustomInit_Param['Init_T'] = timesteps[1]
         gen_img, gen_mask = self.sample(image_size=image_size, batch_size=batch_size,
                                         CustomInit_Param=CustomInit_Param, Painting_param=Painting_param, type='img')
 
         # step4: 合并两个mask---------------------------------------------------------------
-        gen_mask = torch.max(gen_defect_mask_dialte, gen_mask)
+        gen_mask = torch.max(gen_defect_mask, gen_mask)
+        #gen_mask = gen_defect_mask
 
         return gen_img, gen_mask
     
     @torch.no_grad()
     def sample_image_total(self, image_size=(32, 32), batch_size=16, batch=None, init_step=None):
         
-        gt_mask     = batch.get('MASK')
-        gt_image    = batch.get('IMG')
-        mask_dilate = batch.get('MASK_DILATE')
+        gt_mask        = batch.get('MASK')
+        gt_image       = batch.get('IMG')
+        gt_mask_dilate = batch.get('MASK_DILATE')
         assert len(gt_mask.shape) == 4 and len(gt_image.shape) == 4, 'gt_mask and gt_image must be 4D tensor'
           
         # 如果gt_mask的batch_size不等于1,则选择第一个mask, 并且扩充到4D
         if gt_mask.shape[0] != 1:
-            gt_mask  = gt_mask[0:1]
-            gt_image = gt_image[0:1]
-            mask_dilate = mask_dilate[0:1]
+            gt_mask        = gt_mask[0:1]
+            gt_image       = gt_image[0:1]
+            gt_mask_dilate = gt_mask_dilate[0:1]
 
             if len(gt_mask.shape) == 3:
                 gt_mask  = gt_mask.unsqueeze(0)
@@ -399,13 +399,15 @@ class Diffusion(BaseDiffusion):
             if len(gt_image.shape) == 3:
                 gt_image = gt_image.unsqueeze(0)
 
-            if len(mask_dilate.shape) == 3:
-                mask_dilate = mask_dilate.unsqueeze(0)
+            if len(gt_mask_dilate.shape) == 3:
+                gt_mask_dilate = gt_mask_dilate.unsqueeze(0)
         
         # 初始化参数
         CustomInit_Param = {'Init_IMG': gt_image, 'Init_T': init_step}
-        Painting_param   = {'gt_img':   gt_image, 'gt_mask': gt_mask, 'mask_dilate':mask_dilate}  if self.bObject else {'gt_img': None, 'gt_mask': None, 'mask_dilate':None}
-
+        Painting_param   = {'gt_img': None, 'gt_mask': None, 'gt_mask_dilate':None}
+        if self.bObject:
+            Painting_param = {'gt_img': gt_image, 'gt_mask': gt_mask, 'gt_mask_dilate':gt_mask_dilate}  
+            
         # 生成图像和mask
         gen_img, gen_mask = self.sample_multi_stage(image_size=image_size, batch_size=batch_size, 
                                                     CustomInit_Param=CustomInit_Param, Painting_param=Painting_param)
@@ -500,7 +502,7 @@ class Diffusion(BaseDiffusion):
                 output_path  = f'{self.logger.log_dir}/sample_img_{str_step_counter}.png'
                 save_diffusion_sample(sample, mask=mask, output_path=output_path, debug_save=True)
 
-            if self.fg_flg and self.img_flg:
+            if self.step_counter % (2 * self.sample_every_n_steps) == 0 and self.fg_flg and self.img_flg:
                 init_timestep = [self.num_timesteps-5, self.num_timesteps-15]
                 sample, mask  = self.sample_image_total(image_size=self.sample_size, batch_size=4, batch=batch, init_step=init_timestep)
                 output_path   = f'{self.logger.log_dir}/sample_sample_{str_step_counter}.png'
