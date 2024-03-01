@@ -105,6 +105,7 @@ def rand_perlin_2d_octaves(shape, res, octaves=1, persistence=0.5):
 
 
 def get_rand_mask_by_perlin(resize_shape = (256, 256)):
+    
     rot              = iaa.Sequential([iaa.Affine(rotate=(-90, 90))])
     min_perlin_scale = 1
     max_perlin_scale = 4
@@ -150,7 +151,7 @@ def reshape_get_valid_mask(mask_image, defect_min_ratio=0.001, defect_max_ratio=
         # 如果面积过大，需要使用PerlinNoise生成的mask进行裁剪
         if np.sum(binary) > defect_max:
             while(1):
-                perlin_mask = get_rand_mask_by_perlin()
+                perlin_mask = get_rand_mask_by_perlin(image_shape)
                 pro_binary  = binary * perlin_mask
                 cur_sum     = np.sum(pro_binary)
                 if cur_sum > defect_max*0.20 and cur_sum < defect_max * 0.5:

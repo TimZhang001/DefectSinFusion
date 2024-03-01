@@ -253,12 +253,12 @@ def get_sample_dilate_kernel(object_type, mask):
 
     # 根据缺陷的半径，获取膨胀的kernel，缺陷半径越大，膨胀的kernel越小
     if defect_radius > 80:
-        kernel_size = 3
+        kernel_size = 7
     elif defect_radius > 40:
-        kernel_size = 31
-    elif defect_radius > 20:
         kernel_size = 41
+    elif defect_radius > 20:
+        kernel_size = 51
     else:
-        kernel_size = 51    
+        kernel_size = 61    
         
     return kernel_size

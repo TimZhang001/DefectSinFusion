@@ -7,7 +7,7 @@ from torchvision import transforms
 from common_utils.image import dilate_mask
 from models.dinov1.get_attention import get_dino_models, get_attention_map
 
-mvtectTexture1 = ["carpet", "grid"] #, 
+mvtectTexture1 = ["carpet", "grid"] #,  "carpet", "grid"
 mvtectTexture2 = ["leather", "tile", "wood"] #, 
 mvtectTexture  = mvtectTexture1 + mvtectTexture2
 mvtectObject1  = ["bottle", "cable", "capsule", "metal_nut", "hazelnut" ] 
@@ -18,15 +18,15 @@ mvtectAll      = mvtectTexture + mvtectObject
 
 def get_valid_gpu(main_object, mvtectDebug):
     if main_object in mvtectDebug:
-        gpu_id = 0
-    elif main_object in mvtectTexture1:
         gpu_id = 4
+    elif main_object in mvtectTexture1:
+        gpu_id = 5
     elif main_object in mvtectTexture2:
         gpu_id = 5
     elif main_object in mvtectObject1:
-        gpu_id = 4
-    elif main_object in mvtectObject2:
         gpu_id = 6
+    elif main_object in mvtectObject2:
+        gpu_id = 7
 
     return gpu_id
 
@@ -325,4 +325,4 @@ class CropSetMvtec(Dataset):
         img_crop, mask_crop, mask_dilate_crop, attent_crop = self.crop_image(img, mask, mask_dilate, attent_map, crop_size)
 
         return {'IMG': img_crop, 'MASK': mask_crop, 'MASK_DILATE': mask_dilate_crop, 'ATTENTION': attent_crop,
-                'IMG_GT': img, 'MASK_GT': mask}
+                'IMG_GT': img, 'MASK_GT': mask, 'MASK_GT_DILATE': mask_dilate}

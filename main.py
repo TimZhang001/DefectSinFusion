@@ -9,7 +9,7 @@ from datasets.cropset import mvtectTexture, mvtectTexture1, mvtectTexture2, mvte
 
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = ["carpet"]
+mvtectDebug = ["tile"]
 
 def bat_train_image_diffusion(cfg):
     '''
@@ -29,7 +29,7 @@ def bat_train_image_diffusion(cfg):
         sub_objects = os.listdir(os.path.join(cfg.image_path, main_object, 'test'))
         for sub_object in sub_objects:
 
-            if sub_object == 'good' or sub_object != 'color':
+            if sub_object == 'good':
                 continue
 
             cfg.sub_object = sub_object
@@ -91,13 +91,13 @@ def main():
     # train config ------------------------------
     cfg.batch_size           = 2
     cfg.dataset_size         = 1000 
-    cfg.training_steps       = 15_000 if 'fg' in cfg.model_name else 40_000
+    cfg.training_steps       = 15_000 if 'fg' in cfg.model_name else 20_000
     cfg.training_steps       = cfg.training_steps / cfg.batch_size
     cfg.total_epochs         = cfg.training_steps / (cfg.dataset_size / cfg.batch_size)
     cfg.milestones           = [int(cfg.total_epochs * 0.5), int(cfg.total_epochs * 0.75)]
     cfg.initial_lr           = cfg.initial_lr / cfg.batch_size
     cfg.sample_every_n_steps = cfg.sample_every_n_steps / cfg.batch_size
-    cfg.lightning_logs       = 'lightning_logs0'
+    cfg.lightning_logs       = 'lightning_logs'
 
     if 'CUDA_VISIBLE_DEVICES' not in os.environ:
         os.environ['CUDA_VISIBLE_DEVICES'] = cfg.available_gpus

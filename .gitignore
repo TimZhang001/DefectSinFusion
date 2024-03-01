@@ -1,9 +1,7 @@
 settings.py
 
 lightning_logs
-lightning_logs0
-lightning_logs1
-lightning_logs2
+outputs_eval
 wandb
 data
 presentations

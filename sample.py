@@ -5,10 +5,10 @@ from tqdm import tqdm
 from common_utils.image import imread, get_sample_dilate_kernel
 from config import *
 from diffusion.diffusion_utils import save_diffusion_sample
-from datasets.cropset import mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll, get_valid_gpu
+from datasets.cropset import mvtectTexture1, mvtectTexture2, mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll, get_valid_gpu
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = ["zipper"]
+mvtectDebug = ["bottle"]
 
 def get_model_path(cfg):
     model_path = os.path.join(cfg.lightning_logs, cfg.model_name, cfg.training_target, 
@@ -80,11 +80,10 @@ def generate_samples(cfg, batch):
         init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-10]
     else:
         init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-15]
-    
-    if cfg.main_object in ["zipper"]:
-        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-60]
-    elif cfg.main_object in ["zipper"]:
-        init_timestep = [diffusion_model.num_timesteps-20, diffusion_model.num_timesteps-40]
+        if cfg.main_object in ["zipper"]:
+            init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-60]
+        elif cfg.main_object in ["pill"]:
+            init_timestep = [diffusion_model.num_timesteps-15, diffusion_model.num_timesteps-30]
     
     for i in tqdm(range(0, cfg.sample_count, cfg.batch_size)):
         batch_size   = min(cfg.batch_size, cfg.sample_count - i)
@@ -92,7 +91,7 @@ def generate_samples(cfg, batch):
                                                           batch_size=batch_size, 
                                                           batch=batch, init_step=init_timestep)
         output_path  = os.path.join(sample_directory, 'sample_{}_{}_{}_{}.png'.format(cfg.sample_type, i, init_timestep[0],init_timestep[1]))
-        save_diffusion_sample(sample, mask=mask, output_path=output_path, debug_save=True)
+        save_diffusion_sample(sample, mask=mask, output_path=output_path, debug_save=False)
         
 
 def bat_generate_samples(cfg):
@@ -136,10 +135,11 @@ def main():
 
     # sample config ------------------------------
     cfg.batch_size     = 8
-    cfg.lightning_logs = 'lightning_logs0'
-    cfg.sample_count   = 8
+    cfg.lightning_logs = 'lightning_logs'
+    cfg.sample_count   = 256
     cfg.sample_type    = 'fg' if 'fg' in cfg.model_name else 'img'
     cfg.sample_size    = [256,256]
+    cfg.output_dir     = 'outputs_eval'
 
     if 'CUDA_VISIBLE_DEVICES' not in os.environ:
         os.environ['CUDA_VISIBLE_DEVICES'] = cfg.available_gpus

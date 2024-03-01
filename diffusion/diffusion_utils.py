@@ -77,11 +77,12 @@ def save_diffusion_sample(sample, mask = None, output_path=None, debug_save = Fa
             # Handle batch of samples
             for i in range(sample.shape[0]):
                 dirname, fpath = os.path.split(output_path)
-                current_sample_output_path = os.path.join(dirname, f'{fpath}_{i}')
+                file_name, file_extension = os.path.splitext(fpath)
+                current_sample_output_path = os.path.join(dirname, f'{file_name}_{i}_{file_extension}')
                 Image.fromarray(sample[i]).save(current_sample_output_path)
 
                 if mask is not None:
-                    current_mask_output_path = os.path.join(dirname, f'{fpath}_mask_{i}')
+                    current_mask_output_path = os.path.join(dirname, f'{file_name}_{i}_mask_{file_extension}')
                     Image.fromarray(mask[i]).save(current_mask_output_path)
 
     if wandb_logger is not None:
