@@ -5,19 +5,31 @@ from tqdm import tqdm
 from common_utils.image import imread, get_sample_dilate_kernel
 from config import *
 from diffusion.diffusion_utils import save_diffusion_sample
-from datasets.cropset import mvtectTexture1, mvtectTexture2, mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectAll, get_valid_gpu
+from datasets.cropset import mvtectTexture1, mvtectTexture2, mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectOther, mvtectAll, get_valid_gpu
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = ["bottle"]
+mvtectDebug = ["tile"]
 
 def get_model_path(cfg):
-    model_path = os.path.join(cfg.lightning_logs, cfg.model_name, cfg.training_target, 
+    
+    if cfg.main_object == 'pill':
+        cfg.main_object = 'pill_noise'
+        
+    model_path = os.path.join(cfg.lightning_logs, cfg.model_name, 
                               cfg.main_object, cfg.sub_object, 'checkpoints', 'last.ckpt')
+    
     return model_path
 
+
 def create_sample_directory(cfg, extra_path=''):
-    sample_directory = os.path.join(cfg.output_dir, cfg.model_name, cfg.training_target,
-                                    cfg.main_object, cfg.sub_object, extra_path)
+    init_timestep_path = f'init_{cfg.init_timestep[0]}_{cfg.init_timestep[1]}'
+    object_type        = "other"
+    if cfg.main_object in mvtectTexture:
+        object_type = "texture"
+    elif cfg.main_object in mvtectObject:
+        object_type = "object"
+
+    sample_directory   = os.path.join(cfg.output_dir, cfg.model_name, object_type, init_timestep_path, cfg.main_object, cfg.sub_object, extra_path)
     os.makedirs(sample_directory, exist_ok=True)
     print(f'Sample directory: {sample_directory}')
     return sample_directory
@@ -55,6 +67,26 @@ def get_image_and_mask(cfg):
     return batch
 
 
+def get_init_timesteps(diffusion_model, cfg):
+    # Sample and save images
+    if cfg.main_object in mvtectTexture:
+        init_timestep = [1, 10]   # [1, 5] [1, 10] done 
+    elif cfg.main_object in mvtectObject:
+        init_timestep = [1, 5]  # [1, 10] [1, 15] done
+    elif cfg.main_object in ["zipper"]:
+        init_timestep = [1, 60]
+    elif cfg.main_object in ["pill"]:
+        init_timestep = [15, 30]
+    else:
+        assert False, f'Unknown main object: {cfg.main_object}'
+
+    assert init_timestep[0] <= init_timestep[1]
+
+    cfg.init_timestep = init_timestep
+
+    return [diffusion_model.num_timesteps-init_timestep[0], diffusion_model.num_timesteps-init_timestep[1]]
+        
+
 def generate_samples(cfg, batch):
     """
     Generates diverse image samples from a single image DDPM trained model.
@@ -63,8 +95,6 @@ def generate_samples(cfg, batch):
         cfg (Config):
             Configuration object.
     """
-    # Create sample directory
-    sample_directory = create_sample_directory(cfg)
 
     # Load model
     path = get_model_path(cfg)
@@ -75,22 +105,18 @@ def generate_samples(cfg, batch):
     # Create denoise model
     diffusion_model = create_diffusion_model(cfg, path)
 
-    # Sample and save images
-    if cfg.main_object in mvtectTexture:
-        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-10]
-    else:
-        init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-15]
-        if cfg.main_object in ["zipper"]:
-            init_timestep = [diffusion_model.num_timesteps-2, diffusion_model.num_timesteps-60]
-        elif cfg.main_object in ["pill"]:
-            init_timestep = [diffusion_model.num_timesteps-15, diffusion_model.num_timesteps-30]
+    # Sample and save images    
+    init_timestep = get_init_timesteps(diffusion_model, cfg)
+    
+    # Create sample directory
+    sample_directory = create_sample_directory(cfg)
     
     for i in tqdm(range(0, cfg.sample_count, cfg.batch_size)):
         batch_size   = min(cfg.batch_size, cfg.sample_count - i)
         sample, mask = diffusion_model.sample_image_total(image_size=cfg.sample_size, 
                                                           batch_size=batch_size, 
                                                           batch=batch, init_step=init_timestep)
-        output_path  = os.path.join(sample_directory, 'sample_{}_{}_{}_{}.png'.format(cfg.sample_type, i, init_timestep[0],init_timestep[1]))
+        output_path  = os.path.join(sample_directory, 'sample_{}_{}_{}.png'.format(i, init_timestep[0],init_timestep[1]))
         save_diffusion_sample(sample, mask=mask, output_path=output_path, debug_save=False)
         
 
@@ -116,30 +142,17 @@ def bat_generate_samples(cfg):
 
             generate_samples(cfg, batch)
 
+
 def main():
     cfg = BALLOONS_IMAGE_CONFIG
     cfg = parse_cmdline_args_to_config(cfg)
-
-    # dataset config ------------------------------
-    cfg.image_size   = [256,256]
-    cfg.image_path   = "/raid/zhangss/dataset/ADetection/mvtecAD/"
-
-    # model config ------------------------------
-    cfg.model_name           = 'bisenetseg2'   #'nextnet unet nextnetseg_fg nextnetseg_img  bisenetseg bisenetseg2'
-    cfg.diffusion_timesteps  = 100
-    cfg.training_target      = 'x0'      # 'noise' 'x0'
-    cfg.network_depth        = 16
-
-    # train config ------------------------------
-
 
     # sample config ------------------------------
     cfg.batch_size     = 8
     cfg.lightning_logs = 'lightning_logs'
     cfg.sample_count   = 256
-    cfg.sample_type    = 'fg' if 'fg' in cfg.model_name else 'img'
     cfg.sample_size    = [256,256]
-    cfg.output_dir     = 'outputs_eval'
+    cfg.output_dir     = 'outputs'
 
     if 'CUDA_VISIBLE_DEVICES' not in os.environ:
         os.environ['CUDA_VISIBLE_DEVICES'] = cfg.available_gpus

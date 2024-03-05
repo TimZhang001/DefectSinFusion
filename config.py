@@ -28,6 +28,28 @@ class Config:
     output_dir   = 'outputs'
     sample_count = 1
 
+    # dataset config ------------------------------
+    image_size   = [256,256]
+    crop_rate    = 0.90
+    use_flip     = False
+    b_single     = True
+    image_path   = "/raid/zhangss/dataset/ADetection/mvtecAD/"
+
+    # model config ------------------------------
+    model_name           = 'bisenetseg'   #'nextnet unet nextnetseg_fg nextnetseg_img  bisenetseg bisenetseg2'
+    training_target      = 'x0'      # 'noise' 'x0'
+
+    # train config ------------------------------
+    batch_size           = 2
+    dataset_size         = 1000 
+    training_steps       = 40_000 
+    training_steps       = training_steps / batch_size
+    total_epochs         = training_steps / (dataset_size / batch_size)
+    milestones           = [int(total_epochs * 0.5), int(total_epochs * 0.75)]
+    initial_lr           = initial_lr / batch_size
+    sample_every_n_steps = sample_every_n_steps / batch_size
+    lightning_logs       = 'lightning_logs'
+
     def __init__(self, **kwargs):
         for k, v in kwargs.items():
             setattr(self, k, v)

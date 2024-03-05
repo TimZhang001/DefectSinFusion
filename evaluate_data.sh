@@ -3,12 +3,14 @@
 # 定义数据集中的所有类型
 mvtec_path="/raid/zhangss/dataset/ADetection/mvtecAD/"
 #categories='carpet grid leather tile wood bottle cable capsule hazelnut metal_nut pill screw toothbrush transistor zipper'
-categories='cable'
+categories_texture='tile' #carpet grid leather tile wood pill
+categories_object='capsule metal_nut transistor' #bottle cable capsule hazelnut metal_nut screw toothbrush transistor
+categories_other='zipper' #pill zipper
 
 # 循环处理每个类型
-for category in $categories; do
+for category in $categories_texture; do
     
-    base_paths="/home/zhangss/Tim.Zhang/DefectGen/sinfusion-code/outputs_eval/bisenetseg2/x0/${category}"
+    base_paths="/home/zhangss/Tim.Zhang/DefectGen/sinfusion-code/outputs/bisenetseg/texture/init_1_10/${category}"
 
     # 寻找cur_paths包含的所有子目录
     sub_dirs=$(ls "${base_paths}")
@@ -24,8 +26,10 @@ for category in $categories; do
 
         # 设置其他路径
         root_paths="${base_paths}/${sub_dir}/" 
-        real_paths="${base_paths}/${sub_dir}/sample_true" 
-        fake_paths="${base_paths}/${sub_dir}/sample_eval"
+        real_paths="${base_paths}/${sub_dir}/sample_true/" 
+        fake_paths="${base_paths}/${sub_dir}/sample_eval/"
+        fake_paths_mask="${base_paths}/${sub_dir}/sample_eval/mask/"
+        fake_paths_image="${base_paths}/${sub_dir}/sample_eval/image/"
 
         # 如果real_paths不存在，先创建
         if [ ! -d "${real_paths}" ]; then
@@ -36,13 +40,23 @@ for category in $categories; do
         cp "${src_paths}" "${real_paths}"  
 
         # 创建fake_paths，将root_paths下的png文件移动到fake_paths
-        if [ ! -d "${fake_paths}" ]; then
+        if [ ! -d "${fake_paths}" ]; then 
             mkdir -p "${fake_paths}"
         fi
         mv "${root_paths}"/*.png "${fake_paths}"   
+
+        if [ ! -d "${fake_paths_image}" ]; then
+            mkdir -p "${fake_paths_image}"
+        fi
+        mv "${fake_paths}"/*.png "${fake_paths_image}"   
+
+        if [ ! -d "${fake_paths_mask}" ]; then
+            mkdir -p "${fake_paths_mask}"
+        fi
+        mv "${fake_paths_image}"/*_mask_.png "${fake_paths_mask}"   
         
         # 调用处理脚本进行评估
-        python third_party/Metric/oneshot_evaluate.py --root_path "${root_paths}" --real_path "${real_paths}" --fake_path "${fake_paths}" --gpu_id 4
+        python third_party/Metric/oneshot_evaluate.py --root_path "${root_paths}" --real_path "${real_paths}" --fake_path "${fake_paths_image}" --gpu_id 1
 
     done
 

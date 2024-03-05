@@ -5,7 +5,7 @@ import argparse
 
 def parser_param():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--root_path', type=str,  default='/home/zhangss/Tim.Zhang/DefectGen/sinfusion-code/outputs_eval/bisenetseg2/x0/')
+    parser.add_argument('--root_path', type=str,  default='/home/zhangss/Tim.Zhang/DefectGen/sinfusion-code/outputs/bisenetseg/texture/init_1_10')
     args = parser.parse_args()
 
     return args
@@ -15,10 +15,13 @@ def main(root_path):
     # 定义数据集中的所有类型
     mvtec_path="/raid/zhangss/dataset/ADetection/mvtecAD/"
     #categories=('carpet','grid','leather','tile','wood','bottle','cable','capsule','hazelnut','metal_nut','pill','screw','toothbrush','transistor', 'zipper') 
-    categories=('cable',) #, 'carpet', 'grid', 'bottle', 'pill', 'screw', 'toothbrush'
+    categories_texture=('tile', ) #, ('carpet','grid','leather','tile','wood')
+    categories_object=('capsule','metal_nut','transistor')#'bottle', 'cable','capsule','hazelnut','metal_nut','screw','toothbrush','transistor')
+    categories_other=('zipper',)#'pill','zipper')
     
     # 结果字典 {category:{subcategory:{lpips:xx, sfid:xx,yy}}}
     result_dict = {}
+    categories  = categories_texture
 
     # 循环处理每个类型
     for category in categories:
@@ -56,41 +59,17 @@ def main(root_path):
                 # 将结果转化为数字存入字典
                 result_dict[category][subcategory]['sfid_val'] = float(sfid_val)
 
-            # fid文件 -----------------------------------------------------
-            fid_file = os.path.join(sub_path, 'metricsFID1.csv')
-            with open(fid_file, 'r') as f:
-                lines    = f.readlines()
-                line     = lines[0]
-                fid_val  = line.split(',')[1]
-
-                # 将结果转化为数字存入字典
-                result_dict[category][subcategory]['fid_val'] = float(fid_val)
-
-            # pixel diversity文件 -----------------------------------------------------
-            pd_file = os.path.join(sub_path, 'metricspixel_div.csv')
-            with open(pd_file, 'r') as f:
-                lines    = f.readlines()
-                line     = lines[0]
-                pd_val  = line.split(',')[1]
-
-                # 将结果转化为数字存入字典
-                result_dict[category][subcategory]['pixel_div_val'] = float(pd_val)
-
             # no-reference文件 -----------------------------------------------------
             nr_file = os.path.join(sub_path, 'metricsno_reference.csv')
             with open(nr_file, 'r') as f:
                 lines     = f.readlines()
                 line      = lines[0]
-                niqe_val  = line.split(',')[1]
-
-                line      = lines[1]
                 musiq_val = line.split(',')[1]
                 
-                line      = lines[2]
+                line      = lines[1]
                 is_val    = line.split(',')[1]
 
                 # 将结果转化为数字存入字典
-                result_dict[category][subcategory]['niqe_val']  = float(niqe_val)
                 result_dict[category][subcategory]['musiq_val'] = float(musiq_val)
                 result_dict[category][subcategory]['is_val']    = float(is_val)
 
@@ -103,24 +82,19 @@ def main(root_path):
     #          .......     ...........   ......
     # bottle   bottle_01   0.123±0.123   0.123
     with open(os.path.join(root_path, 'single_result.txt'), 'w') as f:
-        f.write('{:<10} {:<20} {:<16} {:<10} {:<10} {:<10} {:<10} {:<10} {:<10}\n'.format('', '', 'sfid', 'fid', 'niqe', 'musiq', 'is', 'pixel_div', 'lpips'))
+        f.write('{:<10} {:<20} {:<16} {:<10} {:<10} {:<10}\n'.format('', '', 'sfid', 'musiq', 'is', 'lpips'))
         for category in categories:
             subcategories = list(result_dict[category].keys())
             for i, subcategory in enumerate(subcategories):
                 sfid_val  = result_dict[category][subcategory]['sfid_val']
-                fid_val   = result_dict[category][subcategory]['fid_val']
-        
-                niqe_val  = result_dict[category][subcategory]['niqe_val']
                 musiq_val = result_dict[category][subcategory]['musiq_val']
                 is_val    = result_dict[category][subcategory]['is_val']
-                
-                pixel_val = result_dict[category][subcategory]['pixel_div_val']
                 lpips     = result_dict[category][subcategory]['lpips']
 
                 if i == 0:
-                    f.write('{:<10} {:<20} {:<.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f}\n'.format(category, subcategory, sfid_val, fid_val, niqe_val, musiq_val, is_val, pixel_val, lpips))
+                    f.write('{:<10} {:<20} {:<.4f} {:<10.4f} {:<10.4f} {:<10.4f}\n'.format(category, subcategory, sfid_val, musiq_val, is_val, lpips))
                 else:
-                    f.write('{:<10} {:<20} {:<.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f} {:<10.4f}\n'.format('',       subcategory, sfid_val, fid_val, niqe_val, musiq_val, is_val, pixel_val, lpips))
+                    f.write('{:<10} {:<20} {:<.4f} {:<10.4f} {:<10.4f} {:<10.4f}\n'.format('',       subcategory, sfid_val, musiq_val, is_val, lpips))
 
 
     # -----------------------------------------
@@ -140,18 +114,14 @@ def main(root_path):
 
             f.write('{:<15}'.format(''))
             for subcategory in subcategories:
-                f.write('{:<.4f}, {:<8.4f}, {:<8.4f}, {:<8.4f}, {:<8.4f}, {:<8.4f},{:<8.4f},'.format(
+                f.write('{:<.4f}, {:<8.4f}, {:<8.4f}, {:<8.4f},'.format(
                     result_dict[category][subcategory]['sfid_val'],
-                    result_dict[category][subcategory]['fid_val'],
-                    result_dict[category][subcategory]['niqe_val'],
                     result_dict[category][subcategory]['musiq_val'],
-                    result_dict[category][subcategory]['is_val'],
-                    result_dict[category][subcategory]['pixel_div_val'],    
+                    result_dict[category][subcategory]['is_val'], 
                     result_dict[category][subcategory]['lpips']
                 ))
             f.write('\n')
             #f.write('-'*100+'\n\n')
-
 
 
 if __name__ == "__main__":

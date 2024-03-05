@@ -12,10 +12,10 @@ def create_diffusion_model(cfg, load_from_checkpoint=None):
         model = NextNetSeg(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
     elif cfg.model_name == 'nextnetseg_img':
         model = NextNetSeg(in_channels=3, dim=cfg.network_filters, depth=cfg.network_depth)
-    elif cfg.model_name == 'bisenetseg':
-        model = BiseNetSeg(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
     elif cfg.model_name == 'bisenetseg2':
-        model = BiseNetSeg2(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2)-2)
+        model = BiseNetSeg2(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
+    elif cfg.model_name == 'bisenetseg':
+        model = BiseNetSeg(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2)-2)
     else:
         raise Exception(f'Unknown model: {cfg.model_name}')
     

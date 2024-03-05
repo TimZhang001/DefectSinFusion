@@ -10,17 +10,18 @@ from models.dinov1.get_attention import get_dino_models, get_attention_map
 mvtectTexture1 = ["carpet", "grid"] #,  "carpet", "grid"
 mvtectTexture2 = ["leather", "tile", "wood"] #, 
 mvtectTexture  = mvtectTexture1 + mvtectTexture2
-mvtectObject1  = ["bottle", "cable", "capsule", "metal_nut", "hazelnut" ] 
-mvtectObject2  = ["pill", "screw", "toothbrush", "transistor", "zipper"]  #, ,
+mvtectObject1  = ["bottle", "cable", "capsule", "metal_nut"] 
+mvtectObject2  = ["hazelnut", "screw", "toothbrush", "transistor"]  #, ,
+mvtectOther    = ["pill", "zipper"]
 mvtectObject   = mvtectObject1 + mvtectObject2 
-mvtectAll      = mvtectTexture + mvtectObject 
+mvtectAll      = mvtectTexture + mvtectObject + mvtectOther
 
 
 def get_valid_gpu(main_object, mvtectDebug):
     if main_object in mvtectDebug:
-        gpu_id = 4
+        gpu_id = 1
     elif main_object in mvtectTexture1:
-        gpu_id = 5
+        gpu_id = 4
     elif main_object in mvtectTexture2:
         gpu_id = 5
     elif main_object in mvtectObject1:

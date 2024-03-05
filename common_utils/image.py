@@ -144,12 +144,18 @@ def select_mask_with_object_painting(bObject, x_mask, Painting_param=None):
     gt_mask        = Painting_param.get('gt_mask')
     gt_mask_dilate = Painting_param.get('gt_mask_dilate')
 
-    # x_mask_new为x_mask与gt_mask的交集
-    x_mask_new     = x_mask * gt_mask 
-    x_mask_dilate  = x_mask * gt_mask_dilate 
+    x_mask_new     = x_mask.clone()
+    x_mask_dilate  = x_mask.clone()
 
-    x_mask_new = torch.nn.functional.max_pool2d(x_mask_new, kernel_size=5, stride=1, padding=2)
-    x_mask_dilate = torch.nn.functional.max_pool2d(x_mask_dilate, kernel_size=5, stride=1, padding=2)
+    # 如果x_mask为0，x_mask_new为gt_mask，否则x_mask_new为x_mask与gt_mask的交集
+    for idx in range(0, x_mask.shape[0]):
+        # x_mask_new为x_mask与gt_mask的交集
+        if x_mask[idx].sum() > 0:
+            x_mask_new[idx]    = x_mask[idx] * gt_mask
+            x_mask_dilate[idx] = x_mask[idx] * gt_mask_dilate
+
+            x_mask_new[idx]    = torch.nn.functional.max_pool2d(x_mask_new[idx],    kernel_size=11, stride=1, padding=5)
+            x_mask_dilate[idx] = torch.nn.functional.max_pool2d(x_mask_dilate[idx], kernel_size=11, stride=1, padding=5)
 
     return x_mask_new, x_mask_dilate
 
@@ -173,7 +179,7 @@ def select_mask_normal(bObject, x_mask, Painting_param=None):
         valid_num    = len(contours)
 
         # 随机选择缺陷的数量 挑选缺陷
-        select_num  = np.random.randint(3, 8)
+        select_num  = np.random.randint(2, 6)
         select_prob = min(select_num/max(valid_num,1), 1.0)
         for contour in contours:
             if np.random.rand() > select_prob:

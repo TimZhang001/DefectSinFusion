@@ -82,38 +82,6 @@ def write_sfid_to_file(save_fld_file, names_fake_image, sifid1, sifid2, sifid3, 
 
             #plot_hist_fig(tempfid_values, save_fld_file, hist_num = 128, title_name="SIFID"+str(i))
 
-def write_fid_to_file(save_fld_file, names_fake_image, fid1, fid2):
-    
-    for i in range(1, 3):
-        if i == 1:
-            tempfid = fid1
-        elif i == 2:
-            tempfid = fid2
-
-        file_name = save_fld_file+"FID"+str(i)+".csv"
-      
-        # write to npy file and csv file
-        if tempfid is not None:
-            tempfid        = convert_sifid_dict(names_fake_image, tempfid)
-            tempfid_values = np.array(list(tempfid.values()))
-            tempfid_mean   = np.mean(tempfid_values)
-            tempfid_std    = np.std(tempfid_values)
-            tempfid_min    = np.min(tempfid_values)
-            tempfid_max    = np.max(tempfid_values)
-            tempfid_median = np.median(tempfid_values)
-            
-            #np.save(os.path.join(save_fld, str(args.epoch))+"SIFID1", sifid1)  
-            with open(file_name, "w") as f:
-                f.write("ave values, "    + format(tempfid_mean, ".6f") + "\n")
-                f.write("std values, "    + format(tempfid_std, ".6f") + "\n")
-                f.write("min values, "    + format(tempfid_min, ".6f") + "\n")
-                f.write("max values, "    + format(tempfid_max, ".6f") + "\n")
-                f.write("median values, " + format(tempfid_median, ".6f") + "\n")
-
-                for k, v in tempfid.items():
-                    f.write(str(k) + "," + format(v, ".6f") + "\n")
-            print("--- Saved fid metrics at %s ---" % (file_name))
-
 def write_lpips_to_file(save_fld_file, lpips, dist_to_tr, dist_to_tr_byimage):
     
     # write to csv file
@@ -143,22 +111,11 @@ def write_lpips_to_file(save_fld_file, lpips, dist_to_tr, dist_to_tr_byimage):
 
         #plot_hist_fig(tempfid_values, save_fld_file, hist_num = 128, title_name="lpips_dist_to_true")
 
-def write_pixel_div_to_file(save_fld_file, pixel_div):
-    # write to csv file
-    file_name = save_fld_file + "pixel_div.csv"   
-    with open(file_name, "w") as f:
-        # pixel_div values
-        f.write("pixel_div values, "    + format(pixel_div.item(), ".6f") + "\n")
-
-def write_no_reference_metric(save_fld_file, niqe_list, musiq_list, inception_score, names_fake_image):
+def write_no_reference_metric(save_fld_file, musiq_list, inception_score, names_fake_image):
     
     # write to csv file
     file_name = save_fld_file + "no_reference.csv"   
     with open(file_name, "w") as f:
-        
-        # niqe values
-        niqe_mean = np.mean(niqe_list)
-        f.write("fake niqe ave values, "    + format(niqe_mean.item(), ".6f") + "\n")
         
         # musiq values
         musiq_mean = np.mean(musiq_list)
@@ -168,8 +125,8 @@ def write_no_reference_metric(save_fld_file, niqe_list, musiq_list, inception_sc
         is_mean    = np.mean(inception_score)
         f.write("fake inception score ave values, " + format(is_mean.item(), ".6f") + "\n")
         
-        for i in range(len(niqe_list)):
-            f.write(str(names_fake_image[i]) + "," + format(niqe_list[i].item(), ".6f") + "," + format(musiq_list[i].item(), ".6f") + "\n")
+        for i in range(len(musiq_list)):
+            f.write(str(names_fake_image[i]) + "," + format(musiq_list[i].item(), ".6f") + "\n")
 
 def plot_hist_fig(values_list, save_path, hist_num = 128, title_name=""):
 
@@ -305,11 +262,9 @@ def get_image_names_SFID(args):
 
 
 def cal_no_reference_metric(list_fake_image, names_fake_image):
-    niqe_metric = pyiqa.create_metric('niqe')
     musiq_metric = pyiqa.create_metric('musiq')
     
     sub_names_fake_image = []
-    niqe_score_list      = []
     musiq_score_list     = []
     choice_prob          = np.max(1 - 100 / len(list_fake_image), 0)    
     for index in range(0, len(list_fake_image), 1):
@@ -326,15 +281,13 @@ def cal_no_reference_metric(list_fake_image, names_fake_image):
         fake_image  = fake_image / 255.0
 
         # compute no-reference IQA
-        niqe_score  = niqe_metric(fake_image)
         musiq_score = musiq_metric(fake_image)
 
         # save score
-        niqe_score_list.append(niqe_score.cpu().numpy())
         musiq_score_list.append(musiq_score.cpu().numpy())
         sub_names_fake_image.append(names_fake_image[index])
 
-    return niqe_score_list, musiq_score_list, sub_names_fake_image #,nima_score_list
+    return musiq_score_list, sub_names_fake_image 
 
 
 if __name__ == "__main__":
@@ -345,14 +298,6 @@ if __name__ == "__main__":
     with torch.no_grad():
         # --- Get image names --- #
         names_real_image, names_fake_image, list_real_image, list_fake_image, im_res = get_image_names_FID(args)
-
-        # 计算FID(多张图像) 值越小代表真实性越高
-        fid1, _, _, _ = SIFID(list_real_image, list_fake_image, False, args.gpu_id)
-
-        # 计算diversity，值越大代表样本多样性越高
-        pixel_div = compute_images_diversity_files(list_real_image, list_fake_image)
-        
-        # --- Get image names --- #
         names_real_image, names_fake_image, list_real_image, list_fake_image, im_res = get_image_names_SFID(args)
 
         # 计算SIFID(单张图像) 值越小代表真实性越高
@@ -365,8 +310,8 @@ if __name__ == "__main__":
         # 统计每张生成的样本距离训练集的距离（可能有多张样本），值越小代表样本真实性越高
         dist_to_tr, dist_to_tr_byimage = LPIPS_to_train(list_real_image, list_fake_image, names_fake_image, p_model)
 
-        # 计算no-reference IQA，niqe \ musiq \ nima
-        niqe_list, musiq_list, sub_names_fake_image = cal_no_reference_metric(list_fake_image, names_fake_image)
+        # 计算no-reference  musiq 
+        musiq_list, sub_names_fake_image = cal_no_reference_metric(list_fake_image, names_fake_image)
 
         # 计算Inception score
         metrics_dict                   = torch_fidelity.calculate_metrics(input1 = args.fake_path, input2 = args.real_path, 
@@ -382,15 +327,10 @@ if __name__ == "__main__":
     write_sfid_to_file(save_fld, names_fake_image, sifid1, sifid2, sifid3, sifid4)
 
     # ----------------------------------------------------------------------------
-    write_fid_to_file(save_fld, names_fake_image, fid1, None)
-
-    # ----------------------------------------------------------------------------
     write_lpips_to_file(save_fld, lpips.cpu(), dist_to_tr.cpu(), dist_to_tr_byimage)
-    
-    write_pixel_div_to_file(save_fld, pixel_div)
 
     # ----------------------------------------------------------------------------
-    write_no_reference_metric(save_fld, niqe_list, musiq_list, inception_score, sub_names_fake_image)
+    write_no_reference_metric(save_fld, musiq_list, inception_score, sub_names_fake_image)
 
     # ----------------------------------------------------------------------------
     

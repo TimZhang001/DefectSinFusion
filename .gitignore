@@ -2,6 +2,7 @@ settings.py
 
 lightning_logs
 outputs_eval
+outputs_eval_new
 wandb
 data
 presentations

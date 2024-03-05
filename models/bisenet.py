@@ -32,9 +32,9 @@ class BiseNet(nn.Module):
         return gen_img, None
     
 
-class BiseNetSeg(nn.Module):
+class BiseNetSeg2(nn.Module):
     def __init__(self, in_channels=3, dim=64, depth=8):
-        super(BiseNetSeg, self).__init__()
+        super(BiseNetSeg2, self).__init__()
             
         # detail branch
         self.local_net  = NextNetSeg(in_channels=in_channels, dim=dim, depth=depth)
@@ -54,9 +54,9 @@ class BiseNetSeg(nn.Module):
         
         return gen_img, gen_mask
 
-class BiseNetSeg2(nn.Module):
+class BiseNetSeg(nn.Module):
     def __init__(self, in_channels=3, dim=32, depth=6):
-        super(BiseNetSeg2, self).__init__()
+        super(BiseNetSeg, self).__init__()
         
         # basic backbone
         self.backbone = nn.ModuleList([])
