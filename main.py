@@ -73,6 +73,7 @@ def train_image_diffusion(cfg):
 def main():
     cfg = BALLOONS_IMAGE_CONFIG
     cfg = parse_cmdline_args_to_config(cfg)
+    cfg.lightning_logs = "lightning_logs1"
 
     if 'CUDA_VISIBLE_DEVICES' not in os.environ:
         os.environ['CUDA_VISIBLE_DEVICES'] = cfg.available_gpus

@@ -60,8 +60,9 @@ def log_config(cfg):
         if k[:1] != '_':
             print(f'{k}={getattr(cfg, k)}')
 
-    save_path = os.path.join(cfg.lightning_logs, cfg.model_name, cfg.training_target, cfg.main_object, cfg.sub_object)
-    save_name = 'config.txt'
+    tmp_object = cfg.main_object + "_noise" if cfg.main_object in ['pill'] else cfg.main_object
+    save_path  = os.path.join(cfg.lightning_logs, cfg.model_name, tmp_object, cfg.sub_object)
+    save_name  = 'config.txt'
     os.makedirs(save_path, exist_ok=True)
     with open(os.path.join(save_path, save_name), 'w') as f:
         for k in dir(cfg):

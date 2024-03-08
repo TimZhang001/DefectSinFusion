@@ -1,6 +1,7 @@
 settings.py
 
 lightning_logs
+lightning_logs1
 outputs_eval
 outputs_eval_new
 wandb

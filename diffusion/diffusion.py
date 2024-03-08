@@ -334,9 +334,11 @@ class Diffusion(BaseDiffusion):
             
                 # inpainting or outpainting
                 if Painting_param.get('inpainting') == True:
-                    img = gt_mask_dilate * img + (1. - gt_mask_dilate) * img_orig
+                    img_keep = (1. - gt_mask_dilate) * img_orig
+                    img      = gt_mask_dilate * img + img_keep
                 else:
-                    img = gt_mask_dilate * img_orig + (1. - gt_mask_dilate) * img
+                    img_keep = gt_mask_dilate * img_orig
+                    img      = img_keep + (1. - gt_mask_dilate) * img
             
             # sampling
             img, mask = self.p_sample(self.model, img, t, type=type)

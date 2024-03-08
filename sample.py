@@ -70,9 +70,9 @@ def get_image_and_mask(cfg):
 def get_init_timesteps(diffusion_model, cfg):
     # Sample and save images
     if cfg.main_object in mvtectTexture:
-        init_timestep = [1, 10]   # [1, 5] [1, 10] done 
+        init_timestep = [1, 5]   # [1, 1] [1, 5] [1, 10] 推荐[1, 5] 
     elif cfg.main_object in mvtectObject:
-        init_timestep = [1, 5]  # [1, 10] [1, 15] done
+        init_timestep = [1, 15]  # [1, 5] [1, 10] [1, 15] 推荐[1, 15] 
     elif cfg.main_object in ["zipper"]:
         init_timestep = [1, 60]
     elif cfg.main_object in ["pill"]:

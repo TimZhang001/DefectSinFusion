@@ -6,13 +6,20 @@ from torch.utils.data import Dataset
 from torchvision import transforms
 from common_utils.image import dilate_mask
 from models.dinov1.get_attention import get_dino_models, get_attention_map
+from matplotlib import pyplot as plt
 
-mvtectTexture1 = ["carpet", "grid"] #,  "carpet", "grid"
+# 纹理类
+mvtectTexture1 = ["carpet", "grid"] #,  
 mvtectTexture2 = ["leather", "tile", "wood"] #, 
 mvtectTexture  = mvtectTexture1 + mvtectTexture2
+
+# 物体类
 mvtectObject1  = ["bottle", "cable", "capsule", "metal_nut"] 
 mvtectObject2  = ["hazelnut", "screw", "toothbrush", "transistor"]  #, ,
+
+# 特殊类
 mvtectOther    = ["pill", "zipper"]
+
 mvtectObject   = mvtectObject1 + mvtectObject2 
 mvtectAll      = mvtectTexture + mvtectObject + mvtectOther
 
@@ -30,81 +37,6 @@ def get_valid_gpu(main_object, mvtectDebug):
         gpu_id = 7
 
     return gpu_id
-
-class CropSet(Dataset):
-    """
-    A dataset comprised of crops of a single image or several images.
-    """
-    def __init__(self, image, mask, crop_size, use_flip=True, dataset_size=5000):
-        """
-        Args:
-            image (torch.tensor): The image to generate crops from.
-                                  Can be of shape (C,H,W) or (B,C,H,W) in case of several images.
-            crop_size (tuple(int, int)): The spatial dimensions of the crops to be taken.
-            use_flip (bool):    Wheather to use horizontal flips of the image.
-            dataset_size (int): The amount of images in a single epoch of training. For training datasets,
-                                this should be a high number to avoid overhead from pytorch_lightning.
-        """
-        self.crop_size    = crop_size
-        self.dataset_size = dataset_size
-        self.use_flip     = use_flip
-
-        '''
-        transform_list = [transforms.RandomHorizontalFlip()] if use_flip else []
-        transform_list += [
-            transforms.RandomCrop(self.crop_size, pad_if_needed=False, padding_mode='constant'),
-            transforms.Lambda(lambda img: (img[:3, ] * 2) - 1)
-        ]
-        self.transform = transforms.Compose(transform_list)
-        '''
-
-        mask_dilate = dilate_mask(mask, 5)
-        mask_dilate = (mask_dilate > 0).float()
-
-        self.img         = image
-        self.mask        = mask
-        self.mask_dilate = mask_dilate
-
-    def __len__(self):
-        return self.dataset_size
-    
-    def data_augmentation(self, img, mask, mask_dilate):
-        # Random horizontal flip
-        if self.use_flip and random.random() > 0.5:
-            img         = img.flip(-1)
-            mask        = mask.flip(-1)
-            mask_dilate = mask_dilate.flip(-1)
-        
-        # Random vertical flip
-        if self.use_flip and random.random() > 0.5:
-            img         = img.flip(-2)
-            mask        = mask.flip(-2)
-            mask_dilate = mask_dilate.flip(-2)
-        
-        # Random crop
-        i, j, h, w = transforms.RandomCrop.get_params(img, output_size=(self.crop_size, self.crop_size))
-        img  = transforms.functional.crop(img, i, j, h, w)
-        mask = transforms.functional.crop(mask, i, j, h, w)
-        mask_dilate = transforms.functional.crop(mask_dilate, i, j, h, w)
-
-        return img, mask, mask_dilate
-
-    def __getitem__(self, item):
-        # If the training is multi-image, choose one of them to get the crop from
-        img  = self.img if len(self.img.shape) == 3 else random.choice(self.img)
-        mask = self.mask if len(self.mask.shape) == 3 else random.choice(self.mask)
-        mask_dilate = self.mask_dilate if len(self.mask_dilate.shape) == 3 else random.choice(self.mask_dilate)
-        
-        # Randomly flip and crop the image
-        img_crop, mask_crop, mask_dilate = self.data_augmentation(img, mask, mask_dilate)
-        
-        # Normalize the image to [-1, 1]
-        img_crop = (img_crop * 2) - 1
-        img      = (img * 2) - 1
-
-        # Return 
-        return {'IMG': img_crop, 'MASK': mask_crop, 'gt_img': img, 'gt_mask': mask, 'gt_mask_dilate': mask_dilate}
-
 
 class CropSetMvtec(Dataset):
     """
@@ -313,7 +245,14 @@ class CropSetMvtec(Dataset):
         mask_dilate = self.mask_dilate_list[item]
         attent_map  = self.attention_list[item]
         img_mask    = img * mask
-        img_mask_dilate = img * mask_dilate
+        img_mask_dilate = img * mask_dilate + 0.5 *(1 - mask_dilate)
+
+        # 对attent_map进行plot显示，增加刻度
+        #plt.imshow(attent_map, cmap='jet', interpolation='nearest', vmin=0, vmax=1)
+        #plt.show()
+        #plt.colorbar()
+        #plt.savefig('attent_map.png')
+        #plt.close()
 
         # flip
         if self.use_flip:
