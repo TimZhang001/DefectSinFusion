@@ -77,9 +77,9 @@ class NextNetSeg(nn.Module):
     def __init__(self, in_channels=3, dim=64, depth=8, with_emb=True):
         super(NextNetSeg, self).__init__()
         
-        dims        = [dim] * depth
-        emb_dim     = dims[0]
-        self.depth  = depth
+        dims            = [dim] * depth
+        emb_dim         = dims[0]
+        self.depth      = depth
         self.layers_en  = nn.ModuleList([])
         self.layers_de  = nn.ModuleList([])
         self.layers_seg = nn.ModuleList([])

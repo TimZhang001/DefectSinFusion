@@ -26,7 +26,7 @@ mvtectAll      = mvtectTexture + mvtectObject + mvtectOther
 
 def get_valid_gpu(main_object, mvtectDebug):
     if main_object in mvtectDebug:
-        gpu_id = 1
+        gpu_id = 0
     elif main_object in mvtectTexture1:
         gpu_id = 4
     elif main_object in mvtectTexture2:
@@ -82,6 +82,7 @@ class CropSetMvtec(Dataset):
         self.mask_file_list = []
         for file in self.image_file_list:
             mask_file = file.replace("/test/", "/ground_truth/")
+            mask_file = mask_file.replace("\\test\\", "\\ground_truth\\")
             mask_file = mask_file.replace(".png", "_mask.png")
             self.mask_file_list.append(mask_file)
 

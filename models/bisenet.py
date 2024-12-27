@@ -1,37 +1,9 @@
-import math
 import torch
 import torch.nn as nn
-from models.modules import ConvNextBlock, SinusoidalPosEmb, Residual, PreNorm, LinearAttention, Attention, Upsample, Downsample
-from common_utils.resize_right import resize
-from models.nextnet import NextNet, NextNetSeg
+from models.modules import ConvNextBlock, SinusoidalPosEmb
+from models.nextnet import NextNetSeg
 
 # -------------参考biSeNet设计的DiffusionBiSeNet-----------------
-
-# --------------------------------------------------------------
-class BiseNet(nn.Module):
-    def __init__(self, in_channels=3, dim=64, depth=8):
-        super(BiseNet, self).__init__()
-        
-        # detail branch
-        self.local_net  = NextNet(in_channels=in_channels, dim=dim, depth=depth)
-        
-        # Global branch
-        self.global_net = NextNet(in_channels=in_channels, dim=dim, depth=depth*2)
-        #self.global_net = GlobalUnet(dim=dim, dim_mults=(1, 2, 4, 8), in_channels=dim)
-    
-    def forward(self, x, t, type='fg'):
-
-        # denoise branch
-        if type == 'fg':       
-            gen_img   = self.local_net(x, t)
-        elif type == 'img':
-            gen_img   = self.global_net(x, t)
-        else:
-            raise ValueError('type must be fg or img')
-        
-        return gen_img, None
-    
-
 class BiseNetSeg2(nn.Module):
     def __init__(self, in_channels=3, dim=64, depth=8):
         super(BiseNetSeg2, self).__init__()
@@ -102,9 +74,9 @@ if __name__ == '__main__':
     import os
     os.environ["CUDA_VISIBLE_DEVICES"] = '5'
     input = torch.rand(4, 3, 256, 256).cuda()
-    model = BiseNet().cuda()
+    model = BiseNetSeg().cuda()
     model.eval()
     print(model)
-    output = model(input)
-    print('BiseNet', output.size())
+    image, mask = model(input)
+    print('BiseNetSeg', image.size(), mask.size())
 

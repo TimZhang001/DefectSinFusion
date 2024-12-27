@@ -8,7 +8,7 @@ from diffusion.diffusion_utils import save_diffusion_sample
 from datasets.cropset import mvtectTexture1, mvtectTexture2, mvtectTexture, mvtectObject1, mvtectObject2, mvtectObject, mvtectOther, mvtectAll, get_valid_gpu
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = ["tile"]
+mvtectDebug = ["grid"]
 
 def get_model_path(cfg):
     

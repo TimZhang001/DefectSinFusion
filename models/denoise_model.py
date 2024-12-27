@@ -1,21 +1,26 @@
 from models.nextnet import NextNet, NextNetSeg
 from models.unet import Unet
-from models.bisenet import BiseNet, BiseNetSeg, BiseNetSeg2
+from models.bisenet import BiseNetSeg, BiseNetSeg2
 from diffusion.diffusion import Diffusion
 
 def create_diffusion_model(cfg, load_from_checkpoint=None):
+    
+    # 单个分支的diffusion模型
     if cfg.model_name == 'nextnet':
         model = NextNet(in_channels=3, filters_per_layer=cfg.network_filters, depth=cfg.network_depth)
     elif cfg.model_name == 'unet':
         model = Unet(dim=cfg.network_filters, channels=3, dim_mults=(1, 2, 4))
+    # 单个分支+mask分割的diffusion模型
     elif cfg.model_name == 'nextnetseg_fg':
         model = NextNetSeg(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
     elif cfg.model_name == 'nextnetseg_img':
         model = NextNetSeg(in_channels=3, dim=cfg.network_filters, depth=cfg.network_depth)
-    elif cfg.model_name == 'bisenetseg2':
-        model = BiseNetSeg2(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
+    # 双分支+mask分割的diffusion模型1
     elif cfg.model_name == 'bisenetseg':
         model = BiseNetSeg(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2)-2)
+    # 双分支+mask分割的diffusion模型2
+    elif cfg.model_name == 'bisenetseg2':
+        model = BiseNetSeg2(in_channels=3, dim=cfg.network_filters, depth=int(cfg.network_depth/2))
     else:
         raise Exception(f'Unknown model: {cfg.model_name}')
     
@@ -31,6 +36,7 @@ def create_diffusion_model(cfg, load_from_checkpoint=None):
         cfg.fg_flg  = False
         cfg.img_flg = True
         cfg.weight  = dict({'fg': 0, 'image': 5, 'segfg':1, 'segimg':0.01})
+    # -------------------------- 不同分支的权重 --------------------------
     elif cfg.model_name == 'bisenetseg' or cfg.model_name == 'bisenetseg2':
         cfg.fg_flg  = True
         cfg.img_flg = True

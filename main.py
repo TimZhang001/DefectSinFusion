@@ -9,7 +9,7 @@ from datasets.cropset import mvtectTexture, mvtectTexture1, mvtectTexture2, mvte
 
 from models.denoise_model import create_diffusion_model
 
-mvtectDebug = ["tile"]
+mvtectDebug = ["grid"]
 
 def bat_train_image_diffusion(cfg):
     '''
@@ -47,7 +47,7 @@ def train_image_diffusion(cfg):
                                   image_size=cfg.image_size,   use_flip=cfg.use_flip, crop_rate=cfg.crop_rate, 
                                   main_object=cfg.main_object, sub_object=cfg.sub_object,  b_single = cfg.b_single,
                                   dataset_size=cfg.dataset_size, device=cfg.device)
-    train_loader   = DataLoader(train_dataset, batch_size=cfg.batch_size, num_workers=4, shuffle=True)
+    train_loader   = DataLoader(train_dataset, batch_size=cfg.batch_size, num_workers=0, shuffle=True)
 
     # Create denoise model
     diffusion      = create_diffusion_model(cfg)

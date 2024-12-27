@@ -7,7 +7,7 @@ from PIL import Image
 import cv2
 from common_utils.perlin import reshape_get_valid_mask
 
-from IPython.display import display
+#from IPython.display import display
 
 
 __all__ = ['to_numpy', 'np2pt', 'pt2np', 'imread', 'imwrite', 'imshow']

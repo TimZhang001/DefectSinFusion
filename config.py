@@ -7,7 +7,7 @@ class Config:
     project_name = 'SinFusion'
 
     # Deployment configuration options
-    available_gpus = '0,1,2,3,4,5,6,7'    # list of available gpus (in CUDA_VISIBLE_DEVICES format)
+    available_gpus = '0'    # list of available gpus (in CUDA_VISIBLE_DEVICES format)
 
     # Diffusion configuration options
     diffusion_timesteps = 100
@@ -33,7 +33,7 @@ class Config:
     crop_rate    = 0.90
     use_flip     = False
     b_single     = True
-    image_path   = "/raid/zhangss/dataset/ADetection/mvtecAD/"
+    image_path   = "E:/Datasets/mvtec_anomaly_detection/"
 
     # model config ------------------------------
     model_name           = 'bisenetseg'   #'nextnet unet nextnetseg_fg nextnetseg_img  bisenetseg bisenetseg2'

@@ -332,10 +332,11 @@ class Diffusion(BaseDiffusion):
             if Painting_param is not None and gt_keep_img is not None and gt_keep_mask is not None and t < timesteps - 1:
                 img_orig = self.q_sample(gt_keep_img, t)
             
-                # inpainting or outpainting
+                # inpainting 
                 if Painting_param.get('inpainting') == True:
                     img_keep = (1. - gt_mask_dilate) * img_orig
                     img      = gt_mask_dilate * img + img_keep
+                # outpainting
                 else:
                     img_keep = gt_mask_dilate * img_orig
                     img      = img_keep + (1. - gt_mask_dilate) * img
